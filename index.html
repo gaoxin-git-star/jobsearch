@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="聚合字节跳动、腾讯、阿里巴巴和美团官方招聘岗位" />
+  <title>职位雷达 · 官方招聘聚合</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">✦</span><span>职位雷达</span></div>
+      <div class="sidebar-caption">官方招聘聚合</div>
+      <nav>
+        <a class="nav-item active" href="#jobs"><span>⌕</span>发现职位</a>
+        <a class="nav-item" href="#companies"><span>◈</span>公司库</a><a class="nav-item" href="sync-logs.html"><span>◷</span>同步日志</a>
+        <a class="nav-item" href="#saved"><span>♡</span>我的收藏 <b id="savedCount">0</b></a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sync-card"><span class="sync-dot"></span><div><strong>数据每日更新</strong><small>上次同步：今天 06:00</small></div></div>
+        <div class="version">MVP · v0.1</div>
+      </div>
+    </aside>
+
+    <main class="main-content" id="jobs">
+      <header class="topbar">
+        <div class="mobile-brand"><span class="brand-mark">✦</span>职位雷达</div>
+        <div class="topbar-actions"><button class="icon-btn" aria-label="通知">♧</button><div class="avatar">你</div></div>
+      </header>
+
+      <section class="hero">
+        <div>
+          <p class="eyebrow">TODAY'S OPPORTUNITIES</p>
+          <h1>找到下一份<br><em>值得投入的工作。</em></h1>
+          <p class="hero-copy">每天从 4 家头部科技公司官方招聘站，更新真实在招岗位。</p>
+        </div>
+        <div class="hero-orbit" aria-hidden="true"><div class="orbit-ring ring-one"></div><div class="orbit-ring ring-two"></div><div class="orbit-core">◎</div><span class="orbit-dot dot-a"></span><span class="orbit-dot dot-b"></span><span class="orbit-dot dot-c"></span></div>
+      </section>
+
+      <section class="stats-grid">
+        <div class="stat-card"><span class="stat-label">当前在招</span><strong id="totalJobs">0</strong><span class="stat-trend">官方实时数据</span></div>
+        <div class="stat-card"><span class="stat-label">今日新增</span><strong>24</strong><span class="stat-trend">↗ 8% <small>较昨日</small></span></div>
+        <div class="stat-card"><span class="stat-label">覆盖公司</span><strong id="companyCount">0</strong><span class="stat-sub">按公司筛选</span></div>
+        <div class="stat-card freshness"><span class="stat-label">数据新鲜度</span><strong>98<span>%</span></strong><div class="freshness-bar"><i></i></div><span class="stat-sub">过去 24 小时同步</span></div>
+      </section>
+
+      <section class="toolbar">
+        <div class="search-wrap"><span>⌕</span><input id="searchInput" type="search" placeholder="搜索职位、技能或关键词" /></div>
+        <button class="filter-toggle" id="filterToggle">筛选 <span>☷</span></button>
+        <button class="sync-btn" id="syncButton">↻ 同步职位</button>
+        <select id="sortSelect" aria-label="排序"><option value="newest">最新发布</option><option value="company">按公司</option><option value="title">按职位名称</option></select>
+      </section>
+
+      <section class="content-grid">
+        <aside class="filters" id="filtersPanel">
+          <div class="filter-heading"><h2>筛选条件</h2><button id="clearFilters">清除</button></div>
+          <div class="filter-group"><label>公司</label><div id="companyFilters" class="check-list"></div></div>
+          <div class="filter-group"><label>工作城市</label><div id="cityFilters" class="check-list"></div></div>
+          <div class="filter-group"><label>职能类别</label><div id="categoryFilters" class="check-list"></div></div>
+          <div class="filter-group"><label>经验要求</label><div id="experienceFilters" class="check-list"></div></div>
+        </aside>
+        <div class="results"><div class="results-head"><div><h2>为你推荐的职位</h2><p id="resultSummary">正在加载职位…</p></div><button class="view-toggle active">▦</button><button class="view-toggle">☷</button></div><div id="jobList" class="job-list"></div><button id="loadMore" class="load-more">加载更多职位 <span>↓</span></button></div>
+      </section>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
+

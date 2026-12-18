@@ -1,0 +1,8 @@
+{
+  "jobs": [
+    {"id":1,"company":"字节跳动","title":"高级前端开发工程师","city":"北京","category":"研发","experience":"3-5年","tags":["React","TypeScript","大数据"],"date":"今天","source":"https://jobs.bytedance.com/zh/position/"},
+    {"id":2,"company":"腾讯","title":"AI 算法工程师（大模型方向）","city":"深圳","category":"研发","experience":"3-5年","tags":["机器学习","NLP","大模型"],"date":"今天","source":"https://careers.tencent.com/"},
+    {"id":3,"company":"阿里巴巴","title":"产品经理-淘宝用户增长","city":"杭州","category":"产品","experience":"3-5年","tags":["用户增长","电商","数据分析"],"date":"昨天","source":"https://talent.alibaba.com/"},
+    {"id":4,"company":"美团","title":"数据产品经理","city":"北京","category":"产品","experience":"1-3年","tags":["数据产品","SQL","策略"],"date":"昨天","source":"https://zhaopin.meituan.com/"}
+  ]
+}
