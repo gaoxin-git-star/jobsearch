@@ -1,0 +1,5 @@
+backend/jobs.db
+backend/logs/
+backend/__pycache__/
+*.pyc
+.env
