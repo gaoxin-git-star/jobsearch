@@ -98,6 +98,42 @@ def clean(value: str | None) -> str:
     return re.sub(r"\s+", " ", value or "").strip()
 
 
+# A few career APIs return a city name with its final character treated as an
+# administrative suffix.  The old parser removed ``州`` unconditionally, so
+# 杭州 became 杭 and 广州 became 广.  Keep these corrections in one place so
+# existing rows and newly collected rows use the same canonical value.
+CITY_ALIASES = {
+    "Beijing": "北京", "北京市": "北京",
+    "Shanghai": "上海", "上海市": "上海",
+    "Guangzhou": "广州", "广州市": "广州", "广": "广州",
+    "Shenzhen": "深圳", "深圳市": "深圳",
+    "Tianjin": "天津", "天津市": "天津",
+    "Chengdu": "成都", "成都市": "成都",
+    "Hangzhou": "杭州", "杭州市": "杭州", "杭": "杭州",
+    "Nanjing": "南京", "南京市": "南京",
+    "Wuhan": "武汉", "武汉市": "武汉",
+    "Chongqing": "重庆", "重庆市": "重庆",
+    "Hong Kong": "香港", "HongKong": "香港", "香港特别行政区": "香港",
+    # English labels returned by Ctrip and Lenovo career APIs.
+    "Changsha": "长沙", "Guilin": "桂林", "Haikou": "海口", "Hefei": "合肥",
+    "Hohhot": "呼和浩特", "Kunming": "昆明", "Lijiang": "丽江", "Nanchang": "南昌",
+    "Nantong": "南通", "Qingdao": "青岛", "Sanya": "三亚", "Shenyang": "沈阳",
+    "Shijiazhuang": "石家庄", "Suzhou": "苏州", "Zhengzhou": "郑州", "Zhuhai": "珠海",
+    "Xishuangbanna": "西双版纳", "Nanning": "南宁", "Ningbo": "宁波",
+    "Taiyuan": "太原", "Xian": "西安", "Xi'an": "西安", "Wuxi": "无锡",
+    "Fuzhou": "福州", "Wenzhou": "温州", "Lanzhou": "兰州", "Xuzhou": "徐州",
+    "Guangdong": "广东", "Fujian": "福建", "Qinghai": "青海", "Sichuan": "四川",
+    "Xinjiang": "新疆", "China": "中国",
+    # Values already written by the previous suffix-stripping migration.
+    "兰": "兰州", "台": "台州", "常": "常州", "徐": "徐州",
+    "惠": "惠州", "扬": "扬州", "抚": "抚州", "梧": "梧州",
+    "沧": "沧州", "泉": "泉州", "泰": "泰州", "泸": "泸州",
+    "温": "温州", "湖": "湖州", "滁": "滁州", "滨": "滨州",
+    "漳": "漳州", "福": "福州", "苏": "苏州", "荆": "荆州",
+    "赣": "赣州", "郑": "郑州",
+}
+
+
 def normalize_city(value: str | None) -> str:
     """Keep one usable city when a source returns a multi-location string."""
     text = clean(value).replace("；", ";").replace("，", ",").replace("、", ",").replace("/", ",").replace("|", ",")
@@ -107,24 +143,21 @@ def normalize_city(value: str | None) -> str:
     parts = [clean(part) for part in re.split(r"[,;]+", text) if clean(part)]
     if not parts:
         return "待确认"
-    aliases = {
-        "Beijing": "北京", "Shanghai": "上海", "Guangzhou": "广州", "Shenzhen": "深圳",
-        "Tianjin": "天津", "Chengdu": "成都", "Hangzhou": "杭州", "Nanjing": "南京",
-        "Wuhan": "武汉", "Chongqing": "重庆", "Hong Kong": "香港", "HongKong": "香港",
-    }
     # Prefer the last concrete city token. Parenthesized English translations
-    # are removed before aliases and Chinese suffixes are applied.
+    # are removed before aliases and the ordinary 市 suffix is applied.  州 is
+    # part of many actual city names, such as 杭州 and 广州, and must be kept.
     cleaned_parts = []
     for part in parts:
         candidate = re.sub(r"[（(][^（）()]*[）)]", "", part).strip()
-        candidate = aliases.get(candidate, candidate)
-        candidate = re.sub(r"(市|州|地区|盟|县|区)$", "", candidate)
+        candidate = CITY_ALIASES.get(candidate, candidate)
+        candidate = re.sub(r"(?:市|省|自治区|特别行政区)$", "", candidate)
+        candidate = CITY_ALIASES.get(candidate, candidate)
         if candidate:
             cleaned_parts.append(candidate)
     for candidate in reversed(cleaned_parts):
         if candidate not in {"中国", "全国", "国内", "待确认"}:
             return candidate
-    return cleaned_parts[0] if cleaned_parts else "待确认"
+    return cleaned_parts[0] if cleaned_parts and cleaned_parts[0] not in {"中国", "全国", "国内"} else "待确认"
 
 
 def normalize_experience(value: str | None) -> str:

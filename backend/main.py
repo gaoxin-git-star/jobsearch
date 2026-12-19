@@ -51,6 +51,16 @@ def init_db():
                 (j["id"], j["company"], j["title"], j["city"], j["category"], j["experience"],
                  json.dumps(j["tags"], ensure_ascii=False), j["date"], j["source"], now, now) for j in seed
             ])
+        # Normalize rows already present in older databases as well as newly
+        # seeded rows.  This keeps city filters aligned with the values exposed
+        # by collectors and repairs databases created before the city parser
+        # was corrected.
+        rows = conn.execute("SELECT id, city, experience FROM jobs").fetchall()
+        for row in rows:
+            city = normalize_city(row["city"])
+            experience = normalize_experience(row["experience"])
+            if city != row["city"] or experience != row["experience"]:
+                conn.execute("UPDATE jobs SET city=?, experience=? WHERE id=?", (city, experience, row["id"]))
         conn.commit()
 
 
