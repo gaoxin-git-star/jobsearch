@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from collectors import COLLECTORS, CollectedJob, clean, get_html, links_from_html
+from collectors import COLLECTORS, CollectedJob, clean, get_html, links_from_html, normalize_city, normalize_experience
 
 ROOT = Path(__file__).parent
 LOG_DIR = ROOT / "logs"
@@ -35,6 +35,8 @@ def upsert(jobs: list[CollectedJob]) -> None:
     now = datetime.now(timezone.utc).isoformat()
     with sqlite3.connect(DB_PATH) as conn:
         for job in jobs:
+            job.city = normalize_city(job.city)
+            job.experience = normalize_experience(job.experience)
             conn.execute(
                 """INSERT INTO jobs
                 (id, company, title, city, category, experience, tags, date, source, first_seen_at, last_seen_at, is_active)

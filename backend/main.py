@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from collectors import COLLECTORS, collect_all
+from collectors import normalize_city, normalize_experience
 
 ROOT = Path(__file__).parent
 DB_PATH = ROOT / "jobs.db"
@@ -60,6 +61,8 @@ def startup():
 
 def serialize(row):
     item = dict(row)
+    item["city"] = normalize_city(item.get("city"))
+    item["experience"] = normalize_experience(item.get("experience"))
     item["tags"] = json.loads(item["tags"] or "[]")
     item.pop("first_seen_at", None)
     item.pop("last_seen_at", None)
@@ -88,6 +91,8 @@ def list_jobs(q: str = Query(""), company: list[str] | None = Query(None), city:
         params.extend([f"%{q}%"] * 3)
     for field, values in (("company", company), ("city", city), ("category", category), ("experience", experience)):
         if values:
+            if field == "experience":
+                values = ["不限制" if value == "不限" else value for value in values]
             clauses.append(f"{field} IN ({','.join('?' for _ in values)})")
             params.extend(values)
     where = ' AND '.join(clauses)

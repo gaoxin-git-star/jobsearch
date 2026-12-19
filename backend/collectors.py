@@ -33,6 +33,10 @@ class CollectedJob:
     date: str
     source: str
 
+    def __post_init__(self):
+        self.city = normalize_city(self.city)
+        self.experience = normalize_experience(self.experience)
+
     @property
     def stable_id(self) -> int:
         key = f"{self.company}|{self.title}|{self.city}|{self.source}"
@@ -94,6 +98,55 @@ def clean(value: str | None) -> str:
     return re.sub(r"\s+", " ", value or "").strip()
 
 
+def normalize_city(value: str | None) -> str:
+    """Keep one usable city when a source returns a multi-location string."""
+    text = clean(value).replace("；", ";").replace("，", ",").replace("、", ",").replace("/", ",").replace("|", ",")
+    if not text:
+        return "待确认"
+    text = re.sub(r"^(?:中国|全国|国内)\s*,?\s*", "", text, flags=re.I)
+    parts = [clean(part) for part in re.split(r"[,;]+", text) if clean(part)]
+    if not parts:
+        return "待确认"
+    aliases = {
+        "Beijing": "北京", "Shanghai": "上海", "Guangzhou": "广州", "Shenzhen": "深圳",
+        "Tianjin": "天津", "Chengdu": "成都", "Hangzhou": "杭州", "Nanjing": "南京",
+        "Wuhan": "武汉", "Chongqing": "重庆", "Hong Kong": "香港", "HongKong": "香港",
+    }
+    # Prefer the last concrete city token. Parenthesized English translations
+    # are removed before aliases and Chinese suffixes are applied.
+    cleaned_parts = []
+    for part in parts:
+        candidate = re.sub(r"[（(][^（）()]*[）)]", "", part).strip()
+        candidate = aliases.get(candidate, candidate)
+        candidate = re.sub(r"(市|州|地区|盟|县|区)$", "", candidate)
+        if candidate:
+            cleaned_parts.append(candidate)
+    for candidate in reversed(cleaned_parts):
+        if candidate not in {"中国", "全国", "国内", "待确认"}:
+            return candidate
+    return cleaned_parts[0] if cleaned_parts else "待确认"
+
+
+def normalize_experience(value: str | None) -> str:
+    """Map source-specific experience wording to the six UI buckets."""
+    text = clean(value)
+    if not text:
+        return "不限制"
+    if any(word in text for word in ("应届", "实习", "校招", "校园")):
+        return "应届/实习"
+    if any(word in text for word in ("不限", "不限制", "无经验", "经验不作要求")):
+        return "不限制"
+    if re.search(r"(?:5\s*[-至~]\s*(?:10|9)|5\s*年以上|五至十|五年以上)", text, re.I) or re.search(r"(?:六年|七年|八年|九年)", text):
+        return "5-10年"
+    if re.search(r"(?:^|[^\d])(?:10|十)\s*(?:年|年以上|年及以上)|10\s*\+", text, re.I):
+        return "10年以上"
+    if re.search(r"(?:3\s*[-至~]\s*5|3\s*年以上|三至五|三年以上)", text, re.I):
+        return "3-5年"
+    if re.search(r"(?:1\s*[-至~]\s*3|1\s*年以上|一至三|一年以上)", text, re.I):
+        return "1-3年"
+    return "不限制"
+
+
 def infer_category(text: str) -> str:
     for category, words in (("研发", ("开发", "工程师", "算法", "技术", "研发", "软件")), ("产品", ("产品",)), ("设计", ("设计", "UX", "UI")), ("运营", ("运营", "内容")), ("市场", ("市场", "品牌")), ("销售", ("销售", "商务"))):
         if any(word.lower() in text.lower() for word in words):
@@ -102,13 +155,7 @@ def infer_category(text: str) -> str:
 
 
 def infer_experience(text: str) -> str:
-    if any(x in text for x in ("应届", "实习", "校招", "校园")):
-        return "应届/实习"
-    if "3年" in text or "三年" in text or "5年" in text:
-        return "3-5年"
-    if "1年" in text or "两年" in text or "2年" in text:
-        return "1-3年"
-    return "不限"
+    return normalize_experience(text)
 
 
 def date_label(value) -> str:
