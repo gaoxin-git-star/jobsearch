@@ -40,17 +40,22 @@ def init_db():
     with closing(connect()) as conn:
         conn.execute("""CREATE TABLE IF NOT EXISTS jobs (
           id INTEGER PRIMARY KEY, company TEXT NOT NULL, title TEXT NOT NULL,
-          city TEXT, category TEXT, experience TEXT, tags TEXT, date TEXT,
+          city TEXT, category TEXT, experience TEXT, tags TEXT, date TEXT, description TEXT DEFAULT '',
           source TEXT NOT NULL, first_seen_at TEXT, last_seen_at TEXT, is_active INTEGER DEFAULT 1
         )""")
         count = conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
         if count == 0:
             seed = json.loads(SEED_PATH.read_text(encoding="utf-8"))["jobs"]
             now = datetime.now(timezone.utc).isoformat()
-            conn.executemany("INSERT INTO jobs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)", [
+            conn.executemany("""INSERT INTO jobs
+              (id, company, title, city, category, experience, tags, date, description, source, first_seen_at, last_seen_at, is_active)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""", [
                 (j["id"], j["company"], j["title"], j["city"], j["category"], j["experience"],
-                 json.dumps(j["tags"], ensure_ascii=False), j["date"], j["source"], now, now) for j in seed
+                 json.dumps(j["tags"], ensure_ascii=False), j["date"], "", j["source"], now, now) for j in seed
             ])
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
+        if "description" not in columns:
+            conn.execute("ALTER TABLE jobs ADD COLUMN description TEXT DEFAULT ''")
         # Normalize rows already present in older databases as well as newly
         # seeded rows.  This keeps city filters aligned with the values exposed
         # by collectors and repairs databases created before the city parser
@@ -74,6 +79,7 @@ def serialize(row):
     item["city"] = normalize_city(item.get("city"))
     item["experience"] = normalize_experience(item.get("experience"))
     item["tags"] = json.loads(item["tags"] or "[]")
+    item["description"] = item.get("description") or ""
     item.pop("first_seen_at", None)
     item.pop("last_seen_at", None)
     item.pop("is_active", None)
@@ -153,13 +159,13 @@ def run_sync(companies: list[str] | None = None):
     with closing(connect()) as conn:
         for job in jobs:
             conn.execute("""INSERT INTO jobs
-              (id, company, title, city, category, experience, tags, date, source, first_seen_at, last_seen_at, is_active)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+              (id, company, title, city, category, experience, tags, date, description, source, first_seen_at, last_seen_at, is_active)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
               ON CONFLICT(id) DO UPDATE SET city=excluded.city, category=excluded.category,
               experience=excluded.experience, tags=excluded.tags, date=excluded.date,
-              source=excluded.source, last_seen_at=excluded.last_seen_at, is_active=1""",
+              description=excluded.description, source=excluded.source, last_seen_at=excluded.last_seen_at, is_active=1""",
               (job.stable_id, job.company, job.title, job.city, job.category, job.experience,
-               json.dumps(job.tags, ensure_ascii=False), job.date, job.source, now, now))
+               json.dumps(job.tags, ensure_ascii=False), job.date, job.description, job.source, now, now))
             inserted += 1
         conn.commit()
     finished = datetime.now(timezone.utc)

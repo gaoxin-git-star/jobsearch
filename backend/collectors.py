@@ -32,6 +32,7 @@ class CollectedJob:
     tags: list[str]
     date: str
     source: str
+    description: str = ""
 
     def __post_init__(self):
         self.city = normalize_city(self.city)
@@ -222,7 +223,7 @@ def links_from_html(html: str, company: str, base: str) -> list[CollectedJob]:
             if title and source not in seen:
                 seen.add(source)
                 text = clean(record.get("description"))
-                found.append(CollectedJob(company, title, city, infer_category(title), infer_experience(text), [], "今天", source))
+                found.append(CollectedJob(company, title, city, infer_category(title), infer_experience(text), [], "今天", source, text))
     for anchor in soup.select("a[href]"):
         title = clean(anchor.get_text(" "))
         href = anchor.get("href", "")
@@ -239,7 +240,7 @@ def links_from_html(html: str, company: str, base: str) -> list[CollectedJob]:
         if source in seen:
             continue
         seen.add(source)
-        found.append(CollectedJob(company, title, "待确认", infer_category(title), infer_experience(context), [], "今天", source))
+        found.append(CollectedJob(company, title, "待确认", infer_category(title), infer_experience(context), [], "今天", source, context))
     return found
 
 
@@ -259,7 +260,8 @@ def collect_bytedance() -> list[CollectedJob]:
     for post in posts:
         city = (post.get("city_info") or {}).get("name") or "待确认"
         category = (post.get("job_category") or {}).get("name") or infer_category(post.get("title", ""))
-        result.append(CollectedJob("字节跳动", clean(post.get("title")), city, category, infer_experience(post.get("description", "")), [], "今天", f"https://jobs.bytedance.com/experienced/position/{post.get('id')}/detail"))
+        description = clean(post.get("description", ""))
+        result.append(CollectedJob("字节跳动", clean(post.get("title")), city, category, infer_experience(description), [], "今天", f"https://jobs.bytedance.com/experienced/position/{post.get('id')}/detail", description))
     return [job for job in result if job.title]
 
 
@@ -281,7 +283,7 @@ def collect_tencent() -> list[CollectedJob]:
         else:
             raise last_error or RuntimeError("Tencent API unavailable")
     posts = response.json().get("Data", {}).get("Posts", [])
-    return [CollectedJob("腾讯", clean(post.get("RecruitPostName")), clean(post.get("LocationName")) or "待确认", clean(post.get("CategoryName")) or infer_category(post.get("RecruitPostName", "")), infer_experience(post.get("RequireWorkYearsName", "")), [], clean(post.get("LastUpdateTime")) or "今天", post.get("PostURL") or f"https://careers.tencent.com/jobdesc.html?postId={post.get('PostId')}") for post in posts if post.get("RecruitPostName")]
+    return [CollectedJob("腾讯", clean(post.get("RecruitPostName")), clean(post.get("LocationName")) or "待确认", clean(post.get("CategoryName")) or infer_category(post.get("RecruitPostName", "")), infer_experience(post.get("RequireWorkYearsName", "")), [], clean(post.get("LastUpdateTime")) or "今天", post.get("PostURL") or f"https://careers.tencent.com/jobdesc.html?postId={post.get('PostId')}", clean(" ".join(str(post.get(key) or "") for key in ("Responsibility", "Requirement", "Description", "PostDescription")))) for post in posts if post.get("RecruitPostName")]
 
 
 def collect_alibaba() -> list[CollectedJob]:
@@ -301,7 +303,7 @@ def collect_alibaba() -> list[CollectedJob]:
         city = ", ".join(post.get("workLocations") or []) or "待确认"
         text = f"{post.get('description', '')} {post.get('requirement', '')}"
         position_id = post.get("id")
-        result.append(CollectedJob("阿里巴巴", clean(post.get("name")), city, clean(post.get("categoryName")) or infer_category(post.get("name", "")), infer_experience(text), post.get("tags") or [], "今天", f"https://talent.alibaba.com/off-campus/position-detail?positionId={position_id}"))
+        result.append(CollectedJob("阿里巴巴", clean(post.get("name")), city, clean(post.get("categoryName")) or infer_category(post.get("name", "")), infer_experience(text), post.get("tags") or [], "今天", f"https://talent.alibaba.com/off-campus/position-detail?positionId={position_id}", clean(text)))
     return [job for job in result if job.title]
 
 
@@ -328,7 +330,7 @@ def collect_meituan() -> list[CollectedJob]:
                 cities = ", ".join(clean(city.get("name")) for city in (row.get("cityList") or []) if city.get("name")) or "待确认"
                 detail = f"https://zhaopin.meituan.com/web/position/detail?jobUnionId={row.get('jobUnionId')}&highlightType=social"
                 text = f"{row.get('jobDuty', '')} {row.get('jobRequirement', '')}"
-                result.append(CollectedJob("美团", title, cities, clean(row.get("jobFamily")) or infer_category(title), infer_experience(text), [], date_label(row.get("refreshTime")), detail))
+                result.append(CollectedJob("美团", title, cities, clean(row.get("jobFamily")) or infer_category(title), infer_experience(text), [], date_label(row.get("refreshTime")), detail, clean(text)))
             if not rows:
                 break
             page_no += 1
@@ -367,7 +369,8 @@ def collect_didi() -> list[CollectedJob]:
             for row in rows:
                 title = clean(row.get("jobName"))
                 if title:
-                    result.append(CollectedJob("滴滴", title, clean(row.get("workArea")) or "待确认", clean(row.get("jobTypeName")) or infer_category(title), infer_experience(row.get("jobDuty", "")), [], clean(row.get("refreshTime")) or "今天", f"https://talent.didiglobal.com/job/{row.get('jdId')}"))
+                    description = clean(row.get("jobDuty", ""))
+                    result.append(CollectedJob("滴滴", title, clean(row.get("workArea")) or "待确认", clean(row.get("jobTypeName")) or infer_category(title), infer_experience(description), [], clean(row.get("refreshTime")) or "今天", f"https://talent.didiglobal.com/job/{row.get('jdId')}", description))
             if not rows or len(result) >= total:
                 break
             page_no += 1
@@ -395,7 +398,7 @@ def collect_netease() -> list[CollectedJob]:
                     place = ", ".join(clean(value) for value in (row.get("workPlaceNameList") or []) if clean(value)) or "待确认"
                     source = f"https://hr.163.com/job-detail.html?id={row.get('id')}"
                     text = f"{row.get('requirement', '')} {row.get('description', '')}"
-                    result.append(CollectedJob("网易", title, place, clean(row.get("firstPostTypeName")) or infer_category(title), infer_experience(text), [], "今天", source))
+                    result.append(CollectedJob("网易", title, place, clean(row.get("firstPostTypeName")) or infer_category(title), infer_experience(text), [], "今天", source, clean(text)))
             if not data.get("list"):
                 break
             page += 1
@@ -420,7 +423,8 @@ def collect_ctrip() -> list[CollectedJob]:
             for row in rows:
                 title = clean(row.get("jobTitle"))
                 if title:
-                    result.append(CollectedJob("携程", title, clean(row.get("cityName")) or "待确认", infer_category(title), infer_experience(row.get("requirements", "")), [], clean(row.get("publishDate")) or "今天", f"https://job.ctrip.com/experienced/job-detail/{row.get('jobId')}"))
+                        description = clean(row.get("requirements", ""))
+                        result.append(CollectedJob("携程", title, clean(row.get("cityName")) or "待确认", infer_category(title), infer_experience(description), [], clean(row.get("publishDate")) or "今天", f"https://job.ctrip.com/experienced/job-detail/{row.get('jobId')}", description))
             if len(rows) < total:
                 for index in range(2, (total + 99) // 100 + 1):
                     response = client.post(endpoint, json={"condition": {"category": category}, "pager": {"index": str(index), "size": "100"}})
