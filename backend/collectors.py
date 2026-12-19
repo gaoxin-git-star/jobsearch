@@ -6,6 +6,7 @@ returns normalized records and raises a useful error instead of silently inventi
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import re
 import time
@@ -33,6 +34,9 @@ class CollectedJob:
     date: str
     source: str
     description: str = ""
+    responsibilities: str = ""
+    requirements: str = ""
+    benefits: str = ""
 
     def __post_init__(self):
         self.city = normalize_city(self.city)
@@ -97,6 +101,64 @@ def classify_error(exc: Exception) -> str:
 
 def clean(value: str | None) -> str:
     return re.sub(r"\s+", " ", value or "").strip()
+
+
+def detail_text(value) -> str:
+    """Convert an official rich-text field into readable plain text."""
+    if value is None:
+        return ""
+    if isinstance(value, (list, tuple)):
+        value = "\n".join(detail_text(item) for item in value)
+    elif isinstance(value, dict):
+        value = "\n".join(detail_text(item) for item in value.values())
+    soup = BeautifulSoup(str(value), "html.parser")
+    text = soup.get_text("\n")
+    text = text.replace("\\\\n", "\n").replace("\\n", "\n")
+    lines = []
+    for line in text.replace("\r", "").split("\n"):
+        line = re.sub(r"[ \t]+", " ", line).strip()
+        if line:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def split_detail_sections(description: str = "", responsibilities: str = "", requirements: str = "", benefits: str = "") -> tuple[str, str, str]:
+    """Fill missing sections from labels in an official job description."""
+    text = detail_text(description)
+    responsibilities = detail_text(responsibilities)
+    requirements = detail_text(requirements)
+    benefits = detail_text(benefits)
+    if not responsibilities:
+        match = re.search(r"(?:岗位职责|工作职责|职位职责|职责)[:：]?\s*(.*?)(?=(?:岗位要求|任职要求|职位要求|任职资格|福利|薪资|我们提供)[:：]?|$)", text, re.S | re.I)
+        responsibilities = match.group(1).strip() if match else text
+    if not requirements:
+        match = re.search(r"(?:岗位要求|任职要求|职位要求|任职资格)[:：]?\s*(.*?)(?=(?:福利|薪资|我们提供|薪酬待遇)[:：]?|$)", text, re.S | re.I)
+        requirements = match.group(1).strip() if match else ""
+    if not benefits:
+        match = re.search(r"(?:福利待遇|薪资福利|福利|薪资|我们提供|薪酬待遇)[:：]?\s*(.*)$", text, re.S | re.I)
+        benefits = match.group(1).strip() if match else ""
+    return responsibilities, requirements, benefits
+
+
+def extract_benefits_from_page(url: str) -> str:
+    """Extract the public benefits section embedded in ByteDance's page."""
+    try:
+        response = get_html(url)
+    except Exception:
+        return ""
+    # The page embeds escaped JSON with cardListDescText entries. Decode the
+    # surrounding HTML entities and collect only the benefits card copy.
+    text = html.unescape(response)
+    matches = re.findall(r"cardListDescText\\?\"\s*:\s*\\?\"(.*?)(?=\\?\"[,}])", text, re.S)
+    values = []
+    for value in matches:
+        value = bytes(value, "utf-8").decode("unicode_escape", errors="ignore") if "\\u" in value else value
+        value = detail_text(value)
+        if value and value not in values:
+            values.append(value)
+    # The first card group is the company's benefits group. Later groups are
+    # culture and management principles, so exclude them from the benefits UI.
+    return "\n".join(values[:6])
 
 
 # A few career APIs return a city name with its final character treated as an
@@ -257,11 +319,17 @@ def collect_bytedance() -> list[CollectedJob]:
         response.raise_for_status()
         posts = response.json().get("data", {}).get("job_post_list", [])
     result = []
+    shared_benefits = ""
     for post in posts:
         city = (post.get("city_info") or {}).get("name") or "待确认"
         category = (post.get("job_category") or {}).get("name") or infer_category(post.get("title", ""))
-        description = clean(post.get("description", ""))
-        result.append(CollectedJob("字节跳动", clean(post.get("title")), city, category, infer_experience(description), [], "今天", f"https://jobs.bytedance.com/experienced/position/{post.get('id')}/detail", description))
+        description = detail_text(post.get("description", ""))
+        requirements = detail_text(post.get("requirement", ""))
+        responsibilities, requirements, benefits = split_detail_sections(description, "", requirements)
+        if not shared_benefits:
+            shared_benefits = extract_benefits_from_page(f"https://jobs.bytedance.com/experienced/position/{post.get('id')}/detail")
+        benefits = benefits or shared_benefits
+        result.append(CollectedJob("字节跳动", clean(post.get("title")), city, category, infer_experience(f"{description} {requirements}"), [], "今天", f"https://jobs.bytedance.com/experienced/position/{post.get('id')}/detail", description, responsibilities, requirements, benefits))
     return [job for job in result if job.title]
 
 
@@ -283,7 +351,17 @@ def collect_tencent() -> list[CollectedJob]:
         else:
             raise last_error or RuntimeError("Tencent API unavailable")
     posts = response.json().get("Data", {}).get("Posts", [])
-    return [CollectedJob("腾讯", clean(post.get("RecruitPostName")), clean(post.get("LocationName")) or "待确认", clean(post.get("CategoryName")) or infer_category(post.get("RecruitPostName", "")), infer_experience(post.get("RequireWorkYearsName", "")), [], clean(post.get("LastUpdateTime")) or "今天", post.get("PostURL") or f"https://careers.tencent.com/jobdesc.html?postId={post.get('PostId')}", clean(" ".join(str(post.get(key) or "") for key in ("Responsibility", "Requirement", "Description", "PostDescription")))) for post in posts if post.get("RecruitPostName")]
+    result = []
+    for post in posts:
+        if not post.get("RecruitPostName"):
+            continue
+        responsibilities = detail_text(post.get("Responsibility"))
+        requirements = detail_text(post.get("Requirement"))
+        if not requirements and post.get("RequireWorkYearsName"):
+            requirements = f"工作年限要求：{detail_text(post.get('RequireWorkYearsName'))}"
+        description = detail_text(post.get("Description") or post.get("PostDescription"))
+        result.append(CollectedJob("腾讯", clean(post.get("RecruitPostName")), clean(post.get("LocationName")) or "待确认", clean(post.get("CategoryName")) or infer_category(post.get("RecruitPostName", "")), infer_experience(f"{post.get('RequireWorkYearsName', '')} {requirements}"), [], clean(post.get("LastUpdateTime")) or "今天", post.get("PostURL") or f"https://careers.tencent.com/jobdesc.html?postId={post.get('PostId')}", description or responsibilities or requirements, responsibilities, requirements, ""))
+    return result
 
 
 def collect_alibaba() -> list[CollectedJob]:
@@ -301,9 +379,12 @@ def collect_alibaba() -> list[CollectedJob]:
     result = []
     for post in posts:
         city = ", ".join(post.get("workLocations") or []) or "待确认"
-        text = f"{post.get('description', '')} {post.get('requirement', '')}"
+        description = detail_text(post.get("description", ""))
+        requirements = detail_text(post.get("requirement", ""))
+        text = f"{description}\n{requirements}"
+        responsibilities, requirements, benefits = split_detail_sections(text, description, requirements)
         position_id = post.get("id")
-        result.append(CollectedJob("阿里巴巴", clean(post.get("name")), city, clean(post.get("categoryName")) or infer_category(post.get("name", "")), infer_experience(text), post.get("tags") or [], "今天", f"https://talent.alibaba.com/off-campus/position-detail?positionId={position_id}", clean(text)))
+        result.append(CollectedJob("阿里巴巴", clean(post.get("name")), city, clean(post.get("categoryName")) or infer_category(post.get("name", "")), infer_experience(text), post.get("tags") or [], "今天", f"https://talent.alibaba.com/off-campus/position-detail?positionId={position_id}", text, responsibilities, requirements, benefits))
     return [job for job in result if job.title]
 
 
@@ -329,8 +410,11 @@ def collect_meituan() -> list[CollectedJob]:
                     continue
                 cities = ", ".join(clean(city.get("name")) for city in (row.get("cityList") or []) if city.get("name")) or "待确认"
                 detail = f"https://zhaopin.meituan.com/web/position/detail?jobUnionId={row.get('jobUnionId')}&highlightType=social"
-                text = f"{row.get('jobDuty', '')} {row.get('jobRequirement', '')}"
-                result.append(CollectedJob("美团", title, cities, clean(row.get("jobFamily")) or infer_category(title), infer_experience(text), [], date_label(row.get("refreshTime")), detail, clean(text)))
+                responsibilities = detail_text(row.get("jobDuty"))
+                requirements = detail_text(row.get("jobRequirement"))
+                benefits = detail_text(row.get("otherInfo") or row.get("departmentIntro"))
+                text = "\n".join(value for value in (responsibilities, requirements, benefits) if value)
+                result.append(CollectedJob("美团", title, cities, clean(row.get("jobFamily")) or infer_category(title), infer_experience(text), [], date_label(row.get("refreshTime")), detail, text, responsibilities, requirements, benefits))
             if not rows:
                 break
             page_no += 1

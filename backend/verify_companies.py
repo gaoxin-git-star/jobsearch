@@ -39,13 +39,16 @@ def upsert(jobs: list[CollectedJob]) -> None:
             job.experience = normalize_experience(job.experience)
             conn.execute(
                 """INSERT INTO jobs
-                (id, company, title, city, category, experience, tags, date, description, source, first_seen_at, last_seen_at, is_active)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                (id, company, title, city, category, experience, tags, date, description, responsibilities, requirements, benefits, source, first_seen_at, last_seen_at, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
                 ON CONFLICT(id) DO UPDATE SET city=excluded.city, category=excluded.category,
                 experience=excluded.experience, tags=excluded.tags, date=excluded.date,
-                description=excluded.description, source=excluded.source, last_seen_at=excluded.last_seen_at, is_active=1""",
+                description=excluded.description, responsibilities=excluded.responsibilities,
+                requirements=excluded.requirements, benefits=excluded.benefits,
+                source=excluded.source, last_seen_at=excluded.last_seen_at, is_active=1""",
                 (job.stable_id, job.company, job.title, job.city, job.category, job.experience,
-                 json.dumps(job.tags, ensure_ascii=False), job.date, job.description, job.source, now, now),
+                 json.dumps(job.tags, ensure_ascii=False), job.date, job.description,
+                 job.responsibilities, job.requirements, job.benefits, job.source, now, now),
             )
         conn.commit()
 
