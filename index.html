@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261219-detail-v2" />
+  <link rel="stylesheet" href="styles.css?v=20261219-search-sort-v1" />
 </head>
 <body>
   <div class="app-shell">
@@ -52,14 +52,14 @@
         <div class="search-wrap"><span>⌕</span><input id="searchInput" type="search" placeholder="搜索职位、技能或关键词" /></div>
         <button class="filter-toggle" id="filterToggle">筛选 <span>☷</span></button>
         <button class="sync-btn" id="syncButton">↻ 同步职位</button>
-        <select id="sortSelect" aria-label="排序"><option value="newest">最新发布</option><option value="company">按公司</option><option value="title">按职位名称</option></select>
+        <select id="sortSelect" aria-label="排序"><option value="newest">最新发布</option><option value="oldest">最早发布</option><option value="company">按公司</option><option value="title">按职位名称</option></select>
       </section>
 
       <section class="filter-bar" aria-label="职位筛选">
         <div class="filter-bar-title">筛选职位</div>
-        <label class="filter-select filter-select-search"><span>公司</span><input id="companySearch" type="search" placeholder="搜索公司" autocomplete="off" /><select id="companyFilter"><option value="">全部公司</option></select></label>
+        <label class="filter-select filter-select-search"><span>公司</span><input id="companySearch" type="search" placeholder="搜索公司" autocomplete="off" /><select id="companyFilter"><option value="">全部公司</option></select><div id="companySuggestions" class="filter-suggestions" role="listbox" aria-label="公司匹配项"></div></label>
         <label class="filter-select"><span>岗位</span><select id="categoryFilter"><option value="">全部岗位</option></select></label>
-        <label class="filter-select filter-select-search"><span>地点</span><input id="citySearch" type="search" placeholder="搜索地点" autocomplete="off" /><select id="cityFilter"><option value="">全部地点</option></select></label>
+        <label class="filter-select filter-select-search"><span>地点</span><input id="citySearch" type="search" placeholder="搜索地点" autocomplete="off" /><select id="cityFilter"><option value="">全部地点</option></select><div id="citySuggestions" class="filter-suggestions" role="listbox" aria-label="地点匹配项"></div></label>
         <label class="filter-select"><span>工作年限</span><select id="experienceFilter"><option value="">全部经验</option></select></label>
         <button class="clear-filter" id="clearFilters" type="button">清除筛选</button>
       </section>
@@ -69,7 +69,7 @@
   </div>
   <div id="jobDetailModal" class="job-detail-modal" aria-hidden="true"><div id="jobDetailBackdrop" class="job-detail-backdrop"></div><section class="job-detail-panel" role="dialog" aria-modal="true" aria-labelledby="detailTitle"><button id="detailClose" class="detail-close" type="button" aria-label="关闭职位详情">×</button><div class="detail-kicker" id="detailCompany"></div><h2 id="detailTitle"></h2><div id="detailMeta" class="detail-meta"></div><div id="detailTags" class="job-tags"></div><div class="detail-divider"></div><h3 class="detail-section-title">岗位职责</h3><p id="detailResponsibilities" class="detail-description"></p><h3 class="detail-section-title">任职要求</h3><p id="detailRequirements" class="detail-description"></p><h3 class="detail-section-title">福利信息</h3><p id="detailBenefits" class="detail-description"></p><p class="detail-note">以上内容来自官方招聘接口，完整职位页面和投递入口以官方招聘网站为准。</p><a id="detailSource" class="detail-source" href="#" target="_blank" rel="noopener">打开官网职位页面 ↗</a><span id="detailEmptySource" class="detail-empty-source">暂无官方链接</span></section></div>
   <div id="toast" class="toast" role="status"></div>
-  <script src="app.js?v=20261219-detail-v2"></script>
+  <script src="app.js?v=20261219-search-sort-v1"></script>
 </body>
 </html>
 
