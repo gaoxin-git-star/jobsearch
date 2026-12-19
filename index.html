@@ -55,16 +55,16 @@
         <select id="sortSelect" aria-label="排序"><option value="newest">最新发布</option><option value="company">按公司</option><option value="title">按职位名称</option></select>
       </section>
 
-      <section class="content-grid">
-        <aside class="filters" id="filtersPanel">
-          <div class="filter-heading"><h2>筛选条件</h2><button id="clearFilters">清除</button></div>
-          <div class="filter-group"><label>公司</label><div id="companyFilters" class="check-list"></div></div>
-          <div class="filter-group"><label>工作城市</label><div id="cityFilters" class="check-list"></div></div>
-          <div class="filter-group"><label>职能类别</label><div id="categoryFilters" class="check-list"></div></div>
-          <div class="filter-group"><label>经验要求</label><div id="experienceFilters" class="check-list"></div></div>
-        </aside>
-        <div class="results"><div class="results-head"><div><h2>为你推荐的职位</h2><p id="resultSummary">正在加载职位…</p></div><button class="view-toggle active">▦</button><button class="view-toggle">☷</button></div><div id="jobList" class="job-list"></div><button id="loadMore" class="load-more">加载更多职位 <span>↓</span></button></div>
+      <section class="filter-bar" aria-label="职位筛选">
+        <div class="filter-bar-title">筛选职位</div>
+        <label class="filter-select"><span>公司</span><select id="companyFilter"><option value="">全部公司</option></select></label>
+        <label class="filter-select"><span>岗位</span><select id="categoryFilter"><option value="">全部岗位</option></select></label>
+        <label class="filter-select"><span>地点</span><select id="cityFilter"><option value="">全部地点</option></select></label>
+        <label class="filter-select"><span>工作年限</span><select id="experienceFilter"><option value="">不限经验</option></select></label>
+        <button class="clear-filter" id="clearFilters" type="button">清除筛选</button>
       </section>
+
+      <section class="results"><div class="results-head"><div><h2>为你推荐的职位</h2><p id="resultSummary">正在加载职位…</p></div><button class="view-toggle active" type="button">▦</button><button class="view-toggle" type="button">☷</button></div><div id="jobList" class="job-list"></div><button id="loadMore" class="load-more" type="button">加载更多职位 <span>↓</span></button></section>
     </main>
   </div>
   <div id="toast" class="toast" role="status"></div>
