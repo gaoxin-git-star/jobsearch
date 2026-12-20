@@ -1,0 +1,184 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1440" height="1090" viewBox="0 0 1440 1090"
+     role="img" aria-labelledby="title description" lang="zh-CN">
+  <title id="title">职位雷达 2.0 技术架构</title>
+  <desc id="description">浏览器从单个 FastAPI 服务加载网页并查询 SQLite 和历史日志。网页后台任务和命令行共用 directory.verify，按企业名录并发访问公开招聘入口，清洗并逐家写入本地数据库和日志。</desc>
+  <defs>
+    <style>
+      text { font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; fill: #172f33; }
+      .heading { font-size: 40px; font-weight: 700; }
+      .title { font-size: 26px; font-weight: 700; }
+      .sub { font-size: 22px; font-weight: 700; }
+      .caption { font-size: 19px; fill: #506368; }
+      .code { font-family: Consolas, "Liberation Mono", monospace; font-size: 20px; fill: #385659; }
+      .read { fill: #096d5f; }
+      .write { fill: #a44d1f; }
+      .label { font-size: 18px; font-weight: 700; }
+      .white { fill: #fff; }
+      .muted { fill: #ceebe4; }
+      .card { fill: #fff; stroke: #cddbd9; stroke-width: 1.7; }
+      .sep { stroke: #d7e2e0; stroke-width: 1.5; }
+      .green { stroke: #0d8270; stroke-width: 3; fill: none; stroke-linejoin: round; }
+      .orange { stroke: #c5622b; stroke-width: 3; fill: none; stroke-linejoin: round; }
+      .icon { stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+    </style>
+    <marker id="teal-arrow" markerUnits="userSpaceOnUse" orient="auto" markerWidth="14" markerHeight="14" refX="11" refY="7">
+      <path d="M1 1 L13 7 L1 13Z" fill="#0d8270"/>
+    </marker>
+    <marker id="amber-arrow" markerUnits="userSpaceOnUse" orient="auto" markerWidth="14" markerHeight="14" refX="11" refY="7">
+      <path d="M1 1 L13 7 L1 13Z" fill="#c5622b"/>
+    </marker>
+    <marker id="amber-start" markerUnits="userSpaceOnUse" orient="auto" markerWidth="14" markerHeight="14" refX="3" refY="7">
+      <path d="M13 1 L1 7 L13 13Z" fill="#c5622b"/>
+    </marker>
+    <g id="browser" class="icon">
+      <rect x="1" y="3" width="34" height="28" rx="4"/><path d="M1 12H35 M7 7.5H8 M13 7.5H14 M19 7.5H20"/>
+    </g>
+    <g id="terminal" class="icon">
+      <path d="M3 6L15 17L3 28 M19 28H34"/>
+    </g>
+    <g id="document" class="icon">
+      <path d="M6 2H22L31 11V33H6Z M22 2V11H31 M12 17H25 M12 24H22"/>
+    </g>
+    <g id="database" class="icon">
+      <ellipse cx="18" cy="7" rx="15" ry="5"/>
+      <path d="M3 7V28C3 35 33 35 33 28V7 M3 17C3 24 33 24 33 17"/>
+    </g>
+    <g id="layers" class="icon">
+      <path d="M2 10L18 2L34 10L18 18Z M2 18L18 26L34 18 M2 26L18 34L34 26"/>
+    </g>
+    <g id="globe" class="icon">
+      <circle cx="18" cy="18" r="16"/><ellipse cx="18" cy="18" rx="7.5" ry="16"/><path d="M2 18H34 M5 9H31 M5 27H31"/>
+    </g>
+  </defs>
+
+  <rect width="1440" height="1090" fill="#f5f8f7"/>
+  <g id="header">
+    <rect x="56" y="41" width="58" height="58" rx="16" fill="#0d6756"/>
+    <g transform="translate(85 70)" stroke="#ecfff8" fill="none" stroke-width="2">
+      <circle r="19"/><circle r="11" stroke-opacity=".6"/><path d="M0 0L13 -14"/>
+      <circle r="3" fill="#fff"/><circle cx="-11" cy="-7" r="2.5" fill="#a3dfba" stroke="none"/>
+    </g>
+    <text class="heading" x="136" y="84">职位雷达技术架构</text>
+    <rect x="482" y="50" width="84" height="39" rx="12" fill="#dceee8"/>
+    <text class="sub read" x="524" y="77" text-anchor="middle">v2.0</text>
+    <path class="green" d="M970 70H1016" marker-end="url(#teal-arrow)"/>
+    <text x="1030" y="77" class="caption read">查询与读取</text>
+    <path class="orange" d="M1184 70H1230" marker-end="url(#amber-arrow)"/>
+    <text x="1246" y="77" class="caption write">同步与写入</text>
+  </g>
+
+  <!-- Entry points. The CLI joins the verifier directly, without an HTTP call. -->
+  <g id="client">
+    <rect x="56" y="139" width="960" height="116" rx="17" class="card"/>
+    <use xlink:href="#browser" x="86" y="163" stroke="#0d7566"/>
+    <text x="137" y="191" class="title">浏览器</text>
+    <text x="86" y="226" class="caption">HTML · CSS · JS</text>
+    <path class="sep" d="M277 162V232 M499 162V232 M752 162V232"/>
+    <text class="sub" x="315" y="189">发现职位</text>
+    <text class="code" x="315" y="226">index.html</text>
+    <text class="sub" x="534" y="189">企业库</text>
+    <text class="code" x="534" y="226">companies.html</text>
+    <text class="sub" x="786" y="189">同步日志</text>
+    <text class="code" x="786" y="226">sync-logs.html</text>
+  </g>
+  <g id="cli">
+    <rect x="1060" y="139" width="324" height="116" rx="17" class="card"/>
+    <use xlink:href="#terminal" x="1088" y="162" stroke="#b85723"/>
+    <text x="1140" y="190" class="title">命令行同步</text>
+    <text x="1088" y="226" class="code">verify_companies.py</text>
+  </g>
+  <path class="green" d="M315 256V309" marker-end="url(#teal-arrow)"/>
+  <text x="334" y="290" class="label read">HTTP 查询</text>
+  <path class="orange" d="M810 256V309" marker-end="url(#amber-arrow)"/>
+  <text x="829" y="290" class="code write">POST /api/sync</text>
+  <path class="orange" d="M1111 256V273 Q1111 283 1101 283H1048 Q1038 283 1038 293V515 Q1038 525 1028 525H1019" marker-end="url(#amber-arrow)"/>
+
+  <!-- Web queries and the background worker share the same application process. -->
+  <g id="api">
+    <rect x="56" y="313" width="960" height="117" rx="17" fill="#103f3b"/>
+    <text x="87" y="362" class="title white">FastAPI + Uvicorn</text>
+    <text x="87" y="400" class="code muted">main.py   ·   127.0.0.1:8080</text>
+    <path d="M511 336V407" stroke="#52817b" stroke-width="1.5"/>
+    <text x="546" y="361" class="sub white">后台任务</text>
+    <text x="660" y="361" class="code white">BackgroundTasks</text>
+    <text x="546" y="399" class="caption muted">进度轮询</text>
+    <text x="660" y="399" class="code muted">GET /api/sync/status</text>
+  </g>
+  <g id="config">
+    <rect x="1060" y="313" width="324" height="117" rx="17" class="card"/>
+    <use xlink:href="#document" x="1087" y="335" stroke="#b85723"/>
+    <text x="1140" y="363" class="title">企业名录</text>
+    <text x="1088" y="400" class="code">company_sources.json</text>
+  </g>
+  <path class="green" d="M315 431V488" marker-end="url(#teal-arrow)"/>
+  <text x="334" y="468" class="label read">按需查询</text>
+  <path class="orange" d="M810 431V488" marker-end="url(#amber-arrow)"/>
+  <text x="829" y="468" class="label write">启动核实</text>
+  <path class="orange" d="M1222 431V572 Q1222 583 1211 583H1019" marker-end="url(#amber-arrow)"/>
+  <text x="1241" y="504" class="caption write">企业名单</text>
+  <text x="1241" y="534" class="caption write">招聘入口</text>
+
+  <g id="queries">
+    <rect x="56" y="492" width="520" height="355" rx="17" class="card"/>
+    <rect x="86" y="516" width="42" height="42" rx="12" fill="#dcf1e9"/>
+    <g class="icon" stroke="#0d7566">
+      <circle cx="105" cy="535" r="9"/><path d="M112 542L119 549"/>
+    </g>
+    <text x="144" y="547" class="title read">查询与聚合</text>
+    <text x="86" y="603" class="sub">职位检索与筛选</text>
+    <text x="86" y="635" class="code">/api/jobs   /api/job-filters</text>
+    <path class="sep" d="M86 654H546 M86 738H546"/>
+    <text x="86" y="687" class="sub">企业在招概况</text>
+    <text x="254" y="687" class="caption">合并名录与岗位统计</text>
+    <text x="86" y="718" class="code">/api/companies</text>
+    <text x="86" y="771" class="sub">历史批次与失败原因</text>
+    <text x="86" y="803" class="code">/api/verification/logs</text>
+    <text x="86" y="829" class="code">/api/sync/logs</text>
+  </g>
+  <g id="verification">
+    <rect x="618" y="492" width="398" height="129" rx="17" fill="#fff5e9" stroke="#e7c7ab" stroke-width="1.7"/>
+    <use xlink:href="#layers" x="647" y="510" stroke="#b85723"/>
+    <text x="697" y="538" class="title write">同步调度</text>
+    <text x="647" y="573" class="code">directory.verify()</text>
+    <text x="647" y="602" class="caption">全量或定向核实，最多 10 家并发</text>
+  </g>
+  <path class="orange" d="M810 622V675" marker-end="url(#amber-arrow)"/>
+  <text x="829" y="658" class="label write">分配采集任务</text>
+
+  <g id="collectors">
+    <rect x="618" y="679" width="398" height="168" rx="17" class="card"/>
+    <text x="647" y="722" class="title write">职位采集与清洗</text>
+    <text x="647" y="757" class="code">recruitment.py</text>
+    <text x="647" y="792" class="caption">专用接口、招聘平台与网页解析</text>
+    <text x="647" y="823" class="caption">字段规范化、职位去重、结果分类</text>
+  </g>
+  <path class="orange" d="M1020 763H1056" marker-start="url(#amber-start)" marker-end="url(#amber-arrow)"/>
+  <g id="external">
+    <rect x="1060" y="679" width="324" height="168" rx="17" fill="#edf2f3" stroke="#9cb2b4" stroke-width="1.8" stroke-dasharray="7 5"/>
+    <use xlink:href="#globe" x="1088" y="703" stroke="#45646b"/>
+    <text x="1140" y="730" class="title">外部招聘网站</text>
+    <text x="1088" y="773" class="caption">企业官网及公开 API</text>
+    <text x="1088" y="809" class="caption">北森、大易、飞书等招聘平台</text>
+  </g>
+
+  <path class="green" d="M315 848V906" marker-end="url(#teal-arrow)"/>
+  <text x="334" y="885" class="label read">读取本地数据</text>
+  <path class="orange" d="M810 848V906" marker-end="url(#amber-arrow)"/>
+  <text x="829" y="885" class="label write">按企业写入结果</text>
+  <g id="storage">
+    <rect x="56" y="910" width="1328" height="139" rx="17" fill="#e4efed" stroke="#c2d9d4" stroke-width="1.7"/>
+    <text x="86" y="973" class="title">本地存储</text>
+    <text x="86" y="1009" class="code">backend/</text>
+    <path d="M245 934V1025 M769 934V1025" stroke="#b5d1cb" stroke-width="1.5"/>
+    <use xlink:href="#database" x="281" y="931" stroke="#0d7566"/>
+    <text x="334" y="959" class="sub">SQLite</text>
+    <text x="439" y="959" class="code">jobs.db</text>
+    <text x="283" y="994" class="code">jobs  +  source_status</text>
+    <text x="283" y="1024" class="caption">职位记录与每家企业的最新核实状态</text>
+    <use xlink:href="#document" x="809" y="931" stroke="#0d7566"/>
+    <text x="861" y="959" class="sub">批次日志</text>
+    <text x="982" y="959" class="code">logs/</text>
+    <text x="811" y="994" class="code">verification_*.json  +  sync_*.json</text>
+    <text x="811" y="1024" class="caption">采集中逐家追加 JSONL，结束后生成明细与摘要</text>
+  </g>
+</svg>

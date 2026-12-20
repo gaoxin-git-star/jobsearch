@@ -1,63 +1,46 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>同步日志 · 职位雷达</title><link rel="stylesheet" href="styles.css"><style>body{padding:32px 6%;background:var(--paper)}.logs-shell{max-width:1050px;margin:auto}.logs-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:25px}.logs-top a{color:var(--green);text-decoration:none;font-size:13px}.logs-title{font-size:30px;letter-spacing:-.05em}.log-card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:20px;margin:12px 0}.log-meta{display:flex;gap:18px;flex-wrap:wrap;color:#738078;font-size:12px}.log-meta strong{color:var(--ink);font-size:18px}.log-company{display:inline-block;margin:14px 8px 0 0;padding:5px 8px;border-radius:5px;background:#edf7ef;color:var(--green);font-size:11px}.log-error{margin-top:12px;padding:10px;background:#fff4ef;border-radius:7px;color:#b45b3b;font-size:12px}.empty{padding:60px;text-align:center;background:#fff;border:1px solid var(--line);border-radius:13px;color:var(--muted)}
-.log-card details{margin-top:15px;border-top:1px solid var(--line);padding-top:13px}
-.log-card summary{font-weight:700;font-size:14px;color:var(--ink);cursor:pointer}
-.log-card p{font-size:13px;color:#52665b;line-height:1.7;margin:9px 0}
-.log-card a{color:var(--green);text-underline-offset:3px}
-.log-table{overflow-x:auto}
-.log-card table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
-.log-card th,.log-card td{padding:9px 12px;text-align:right;border-bottom:1px solid var(--line)}
-.log-card th{font-weight:500;color:#53675b;background:#f5f8f5}
-.log-card th:first-child,.log-card td:first-child{text-align:left}
-.log-card td:last-child{color:var(--green);font-weight:700}
-.log-error{overflow-wrap:anywhere}
-</style></head><body><div class="logs-shell"><div class="logs-top"><div><div class="eyebrow">SYNC HISTORY</div><h1 class="logs-title">同步日志</h1></div><a href="index.html">← 返回职位列表</a></div><div id="logs"><div class="empty">加载中…</div></div><h2 style="margin-top:40px">企业来源核实</h2><div id="verification"><div class="empty">加载中…</div></div></div><script>
-const API=window.location.port==='8080'?window.location.origin:'http://127.0.0.1:8000';
-function safe(value) {
-  const text = document.createElement('span');
-  text.textContent = String(value ?? '');
-  return text.innerHTML;
-}
-function channelReport(company, expanded) {
-  const report = company.report;
-  if (!report?.channels?.length) return '';
-  const link = 'index.html?company=' + encodeURIComponent(company.company);
-  const breakdown = Object.entries(report.counts || {}).map(([key,n]) =>
-    key === '校招未细分' ? safe(key) + ' ' + safe(n) : '<a href="' + link + '&amp;q=' + encodeURIComponent(key) + '">' + safe(key) + ' ' + safe(n) + '</a>'
-  ).join('　');
-  const rows = report.channels.map(c =>
-    '<tr>' + [c.name,c.total ?? '—',c.pages,c.fetched,c.duplicates,c.excluded,c.kept]
-      .map(cell => '<td>' + safe(cell) + '</td>').join('') + '</tr>'
-  ).join('');
-  const events = (report.events || []).map(event => safe(event.title)).join('、');
-  return '<details' + (expanded ? ' open' : '') + '><summary>' + safe(company.company) +
-    ' · 按招聘入口核对</summary><p>' + breakdown + '</p>' +
-    '<div class="log-table"><table><thead><tr><th>官网入口</th><th>官网总数</th><th>页数</th>' +
-    '<th>读取</th><th>重复</th><th>排除</th><th>入库</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-    '<p>按招聘需求编号去重，补全 ' + safe(report.enriched) + ' 条岗位详情。' +
-    safe(report.intentions) + ' 个校招意向已合并到相应岗位。</p>' +
-    (events ? '<p>活动未计入职位　' + events + '</p>' : '') + '</details>';
-}
-function render(items) {
-  const root = document.querySelector('#logs');
-  if (!items.length) { root.innerHTML = '<div class="empty">暂时没有同步记录</div>'; return; }
-  root.innerHTML = items.map((log,index) => {
-    const summary = log.company_summary || [];
-    const errors = (log.errors || []).map(e =>
-      '<div class="log-error"><b>' + safe(e.company) + '</b> · ' +
-      (e.failure_type ? '[' + safe(e.failure_type) + '] ' : '') + safe(e.error) + '</div>'
-    ).join('');
-    const companies = summary.map(c =>
-      '<a class="log-company" href="index.html?company=' + encodeURIComponent(c.company) + '">' +
-      safe(c.company) + ' ' + safe(c.success_count) + ' 条</a>'
-    ).join('');
-    const metrics = [[log.success_count,'条成功'],[log.new_count,'条新增'],[log.updated_count,'条更新'],[log.failure_count,'个失败']]
-      .filter(([value]) => value != null).map(([n,label]) => '<span><strong>' + safe(n) + '</strong> ' + label + '</span>').join('');
-    return '<article class="log-card"><div class="log-meta">' + metrics +
-      '<span>' + new Date(log.started_at).toLocaleString() + '</span><span>耗时 ' +
-      (log.duration_ms / 1000).toFixed(1) + ' 秒</span></div><div>' + companies + '</div>' +
-      summary.map(c => channelReport(c, index === 0)).join('') + errors + '</article>';
-  }).join('');
-}
-fetch(API+'/api/sync/logs?summary=true').then(r=>r.json()).then(d=>render(d.items||[])).catch(()=>{document.querySelector('#logs').innerHTML='<div class="empty">无法读取日志，请确认后端服务已启动</div>'});
-fetch(API+'/api/verification/logs').then(r=>r.json()).then(d=>{const root=document.querySelector('#verification');root.innerHTML=(d.items||[]).map(v=>{const items=v.items||v.results||[];const checked=v.checked_count??v.companies_checked??items.length;const success=v.success_count??v.companies_with_jobs??items.filter(x=>x.status==='success'||x.status==='collected').length;const written=v.jobs_written??0;const typeLabel={ssl:'SSL/TLS',timeout:'超时',waf:'WAF/403','502':'502',network:'网络'};return '<article class="log-card"><div class="log-meta"><span><strong>'+checked+'</strong> 家已核实</span><span><strong>'+success+'</strong> 家成功</span><span><strong>'+written+'</strong> 条入库</span><span>'+new Date(v.started_at).toLocaleString()+'</span><span>'+((v.failure_count??0)+' 个失败')+'</span></div><div>'+items.map(x=>{const label=x.status==='success'||x.status==='collected'?x.job_count+' 条':x.status+' · '+(x.failure_type?('['+(typeLabel[x.failure_type]||x.failure_type)+'] '):'')+(x.reason||'');return '<span class="log-company">'+safe(x.company)+'：'+safe(label)+'</span>'}).join('')+'</div></article>'}).join('')||'<div class="empty">暂无企业核实记录</div>'}).catch(()=>{document.querySelector('#verification').innerHTML='<div class="empty">无法读取核实日志</div>'});</script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>同步日志 · 职位雷达</title>
+  <link rel="stylesheet" href="styles.css?v=2.0">
+  <link rel="stylesheet" href="directory.css?v=2.0">
+</head>
+<body>
+<div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">✦</span><span>职位雷达</span></div>
+      <div class="sidebar-caption">官方招聘聚合</div>
+      <nav>
+        <a class="nav-item" href="index.html"><span>⌕</span>发现职位</a>
+        <a class="nav-item" href="companies.html"><span>◈</span>企业库</a><a class="nav-item active" aria-current="page" href="sync-logs.html"><span>◷</span>同步日志</a>
+      </nav>
+      <div class="sidebar-bottom"><div class="version">职位雷达 · v2.0</div></div>
+    </aside>
+  <main class="main-content directory">
+    <nav class="mobile-links"><a href="index.html">发现职位</a><a href="companies.html">企业库</a><a href="sync-logs.html">同步日志</a></nav>
 
+    <header class="mast">
+      <div><p class="eyebrow">SYNC HISTORY</p><h1>同步日志</h1></div>
+      <button id="refresh" class="outline">刷新记录 ↻</button>
+    </header>
+    <label class="history">历史记录 <select id="runs" aria-label="历史记录"></select></label>
+    <section class="numbers" id="metrics" aria-label="核实结果"></section>
+    <section class="browser">
+      <div class="controls">
+        <label class="lookup"><input type="search" id="search" placeholder="搜索企业、网址或失败原因" aria-label="查找记录"></label>
+        <select id="status" aria-label="核实状态"></select>
+        <button id="reset" class="outline">清空筛选</button>
+      </div>
+      <div class="info"><span id="summary" role="status">正在读取历史核实记录…</span><span id="source"></span></div>
+      <div id="records"></div>
+      <div id="pages" class="pagination"></div>
+    </section>
+    <p class="foot" id="note"></p>
+  </main>
+</div>
+<script src="directory-ui.js?v=2.0"></script>
+<script src="logs.js?v=2.0"></script>
+</body>
+</html>

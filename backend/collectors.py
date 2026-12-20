@@ -548,12 +548,19 @@ def collect_lenovo() -> list[CollectedJob]:
     seen: set[str] = set()
     headers = {**HEADERS, "Accept": "text/html,application/xhtml+xml"}
     with httpx.Client(headers=headers, timeout=TIMEOUT, follow_redirects=True) as client:
-        for offset in range(0, 100, 10):
+        pages_seen = set()
+        offset = 0
+        while True:
             response = request_with_retries(client, "GET", base, params={"jobRecordsPerPage": 10, "jobOffset": offset})
             soup = BeautifulSoup(response.text, "html.parser")
             links = soup.select("h3.article__header__text__title a[href*='/JobDetail/']")
             if not links:
                 break
+            page_urls = {a.get("href") for a in links}
+            if not page_urls - pages_seen:
+                break
+            pages_seen.update(page_urls)
+            offset += len(links)
             for anchor in links:
                 title = clean(anchor.get_text(" "))
                 source = anchor.get("href") or ""
@@ -572,7 +579,9 @@ def collect_lenovo() -> list[CollectedJob]:
                 category_node = box.select_one(":scope > span.paragraph") if box else None
                 category = clean(category_node.get_text(" ")) if category_node else infer_category(title)
                 date_match = re.search(r"(?:Posted|已发布)\s+(.+)$", context, re.I)
-                date = clean(date_match.group(1)) if date_match else "今天"
+                date = clean(date_match.group(1)) if date_match else ""
+                if re.fullmatch(r"\d{1,2}-[A-Za-z]{3}-\d{4}",date):
+                    date = datetime.strptime(date, "%d-%b-%Y").date().isoformat()
                 result.append(CollectedJob("联想集团", title, city, category, infer_experience(context), [], date, source))
     return result
 
@@ -582,7 +591,8 @@ def collect_byd() -> list[CollectedJob]:
     headers = {**HEADERS, "Origin": "https://job.byd.com", "Referer": "https://job.byd.com/portal/pc/", "lang": "zh_CN"}
     result = []
     with httpx.Client(headers=headers, timeout=TIMEOUT) as client:
-        for offset in range(0, 2100, 100):
+        offset = 0
+        while True:
             payload = {"positionTypeArr": [], "positionProvinceArr": [], "positionCityArr": [], "positionOrgArr": [], "vagueCondition": "", "searchType": 1, "zpType": "00251", "pageNum": offset, "pageSize": 100}
             response = client.post(url, json=payload)
             response.raise_for_status()
@@ -593,7 +603,8 @@ def collect_byd() -> list[CollectedJob]:
                 code = row.get("positionCode")
                 if title and code:
                     result.append(CollectedJob("比亚迪", title, clean(row.get("city")) or "待确认", infer_category(title), "不限", [], clean(row.get("publishTime")) or "今天", f"https://job.byd.com/portal/pc/#/social/detail?positionCode={code}"))
-            if len(result) >= int(data.get("total") or len(result)) or not rows:
+            offset += len(rows)
+            if offset >= int(data.get("total") or offset) or not rows:
                 break
     return result
 

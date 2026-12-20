@@ -1,103 +1,19 @@
-"""Run a live verification pass and persist an auditable JSON log."""
-from __future__ import annotations
+"""Run the full roster or a selected subset, writing database and history together."""
 
+import sys
 import json
-import sqlite3
-import time
-from datetime import datetime, timezone
-from pathlib import Path
-
-from collectors import COLLECTORS, CollectedJob, JobBatch, get_html, links_from_html
-from job_store import write_jobs
-
-ROOT = Path(__file__).parent
-LOG_DIR = ROOT / "logs"
-DB_PATH = ROOT / "jobs.db"
-SOURCES_PATH = ROOT / "company_sources.json"
+from directory import verify
+from main import init_db
 
 
-def classify_failure(exc: Exception) -> str:
-    """Map network failures to a stable label shown in the web log."""
-    text = str(exc).lower()
-    if isinstance(exc, TimeoutError) or "timeout" in text or "timed out" in text:
-        return "timeout"
-    if "403" in text or "captcha" in text or "waf" in text or "forbidden" in text:
-        return "waf"
-    if "502" in text or "bad gateway" in text:
-        return "502"
-    if "ssl" in text or "tls" in text or "certificate" in text or "legacy renegotiation" in text:
-        return "ssl"
-    if "connecterror" in text or "network" in text or "dns" in text:
-        return "network"
-    return "other"
-
-
-def upsert(jobs: list[CollectedJob]) -> None:
-    now = datetime.now(timezone.utc).isoformat()
-    with sqlite3.connect(DB_PATH) as conn:
-        write_jobs(conn, jobs, now)
-
-
-def main() -> None:
-    started = datetime.now(timezone.utc)
-    started_perf = time.perf_counter()
-    sources = json.loads(SOURCES_PATH.read_text(encoding="utf-8"))
-    records = []
-    jobs_written = 0
-    for source in sources:
-        company = source["company"]
-        item = {
-            "rank": source.get("rank"),
-            "company": company,
-            "source_url": source.get("source_url", ""),
-            "careers_url": source.get("careers_url", ""),
-            "status": "skipped",
-            "http_status": None,
-            "job_count": 0,
-            "reason": "未配置已核实公开招聘接口",
-        }
-        try:
-            if company in COLLECTORS:
-                jobs = COLLECTORS[company]()
-                upsert(jobs)
-                jobs_written += len(jobs)
-                item.update({"status": "success" if jobs else "empty", "job_count": len(jobs), "reason": "官方结构化接口返回" if jobs else "官方接口返回空列表"})
-                if isinstance(jobs, JobBatch):
-                    item["report"] = jobs.report
-                    if jobs.errors:
-                        item.update(status="partial" if jobs else "failed",
-                                    reason=" / ".join(err["error"] for err in jobs.errors))
-            elif source.get("careers_url"):
-                response_html = get_html(source["careers_url"])
-                jobs = links_from_html(response_html, company, source["careers_url"])
-                upsert(jobs)
-                jobs_written += len(jobs)
-                item.update({"status": "success" if jobs else "empty", "job_count": len(jobs), "reason": "页面结构化职位或招聘链接" if jobs else "页面未发现可确认职位"})
-            else:
-                records.append(item)
-                continue
-        except Exception as exc:
-            item.update({"status": "failed", "failure_type": classify_failure(exc), "reason": f"{type(exc).__name__}: {exc}"})
-        records.append(item)
-    finished = datetime.now(timezone.utc)
-    summary = {
-        "verification_id": started.strftime("%Y%m%dT%H%M%SZ"),
-        "started_at": started.isoformat(),
-        "finished_at": finished.isoformat(),
-        "duration_ms": round((time.perf_counter() - started_perf) * 1000),
-        "source_count": len(sources),
-        "checked_count": len(records),
-        "success_count": sum(item["status"] == "success" for item in records),
-        "empty_count": sum(item["status"] == "empty" for item in records),
-        "failure_count": sum(item["status"] in ("failed", "partial") for item in records),
-        "skipped_count": sum(item["status"] == "skipped" for item in records),
-        "jobs_written": jobs_written,
-        "items": records,
-    }
-    path = LOG_DIR / f"verification_{summary['verification_id']}.json"
-    path.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(json.dumps({k: summary[k] for k in summary if k != "items"}, ensure_ascii=False, indent=2))
-    print(path)
+def main():
+    init_db()
+    log = verify(sys.argv[1:] or None)
+    print(
+        json.dumps(
+            {k: v for k, v in log.items() if k not in ("items", "legacy_hidden")}, ensure_ascii=False
+        )
+    )
 
 
 if __name__ == "__main__":

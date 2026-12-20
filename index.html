@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="聚合字节跳动、腾讯、阿里巴巴和美团官方招聘岗位" />
+  <meta name="description" content="聚合中国500强企业官方招聘岗位" />
   <title>职位雷达 · 官方招聘聚合</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261219-search-sort-v1" />
+  <link rel="stylesheet" href="styles.css?v=2.0" />
 </head>
 <body>
   <div class="app-shell">
@@ -17,19 +17,19 @@
       <div class="sidebar-caption">官方招聘聚合</div>
       <nav>
         <a class="nav-item active" href="#jobs"><span>⌕</span>发现职位</a>
-        <a class="nav-item" href="#companies"><span>◈</span>公司库</a><a class="nav-item" href="sync-logs.html"><span>◷</span>同步日志</a>
+        <a class="nav-item" href="companies.html"><span>◈</span>企业库</a><a class="nav-item" href="sync-logs.html"><span>◷</span>同步日志</a>
         <a class="nav-item" href="#saved"><span>♡</span>我的收藏 <b id="savedCount">0</b></a>
       </nav>
       <div class="sidebar-bottom">
         <div class="sync-card"><span class="sync-dot"></span><div><strong>官网职位同步</strong><small id="lastSync">读取中…</small></div></div>
-        <div class="version">MVP · v1.0</div>
+        <div class="version">v2.0</div>
       </div>
     </aside>
 
     <main class="main-content" id="jobs">
       <header class="topbar">
         <div class="mobile-brand"><span class="brand-mark">✦</span>职位雷达</div>
-        <div class="topbar-actions"><button class="icon-btn" aria-label="通知">♧</button><div class="avatar">你</div></div>
+        <div class="topbar-actions"><a href="companies.html">企业库</a><a href="sync-logs.html">同步日志</a></div>
       </header>
 
       <section class="hero">
@@ -48,7 +48,7 @@
         <div class="stat-card freshness"><span class="stat-label">数据新鲜度</span><strong id="freshness">—</strong><div class="freshness-bar"><i></i></div><span class="stat-sub">过去 24 小时同步</span></div>
       </section>
 
-      <section class="toolbar">
+      <section class="toolbar" id="results">
         <div class="search-wrap"><span>⌕</span><input id="searchInput" type="search" placeholder="搜索职位、技能或关键词" /></div>
         <button class="filter-toggle" id="filterToggle">筛选 <span>☷</span></button>
         <button class="sync-btn" id="syncButton">↻ 同步职位</button>
@@ -69,7 +69,7 @@
   </div>
   <div id="jobDetailModal" class="job-detail-modal" aria-hidden="true"><div id="jobDetailBackdrop" class="job-detail-backdrop"></div><section class="job-detail-panel" role="dialog" aria-modal="true" aria-labelledby="detailTitle"><button id="detailClose" class="detail-close" type="button" aria-label="关闭职位详情">×</button><div class="detail-kicker" id="detailCompany"></div><h2 id="detailTitle"></h2><div id="detailMeta" class="detail-meta"></div><div id="detailTags" class="job-tags"></div><div class="detail-divider"></div><h3 class="detail-section-title">岗位职责</h3><p id="detailResponsibilities" class="detail-description"></p><h3 class="detail-section-title">任职要求</h3><p id="detailRequirements" class="detail-description"></p><h3 class="detail-section-title">福利信息</h3><p id="detailBenefits" class="detail-description"></p><p class="detail-note">以上内容来自官方招聘接口，完整职位页面和投递入口以官方招聘网站为准。</p><a id="detailSource" class="detail-source" href="#" target="_blank" rel="noopener">打开官网职位页面 ↗</a><span id="detailEmptySource" class="detail-empty-source">暂无官方链接</span></section></div>
   <div id="toast" class="toast" role="status"></div>
-  <script src="app.js?v=20261220-huawei"></script>
+  <script src="app.js?v=2.0"></script>
 </body>
 </html>
 

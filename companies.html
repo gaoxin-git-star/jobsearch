@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>企业库 · 职位雷达</title>
+  <link rel="stylesheet" href="styles.css?v=2.0">
+  <link rel="stylesheet" href="directory.css?v=2.0">
+</head>
+<body>
+<div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">✦</span><span>职位雷达</span></div>
+      <div class="sidebar-caption">官方招聘聚合</div>
+      <nav>
+        <a class="nav-item" href="index.html"><span>⌕</span>发现职位</a>
+        <a class="nav-item active" aria-current="page" href="companies.html"><span>◈</span>企业库</a><a class="nav-item" href="sync-logs.html"><span>◷</span>同步日志</a>
+      </nav>
+      <div class="sidebar-bottom"><div class="version">职位雷达 · v2.0</div></div>
+    </aside>
+  <main class="main-content directory">
+    <nav class="mobile-links"><a href="index.html">发现职位</a><a href="companies.html">企业库</a><a href="sync-logs.html">同步日志</a></nav>
+
+    <header class="mast">
+      <div><p class="eyebrow">COMPANY DIRECTORY</p><h1>企业库</h1></div>
+      <div class="segment" id="editions" aria-label="榜单">
+        <button data-year="2026" aria-pressed="true">2026 榜单</button><button data-year="2025">2025 榜单</button><button data-year="all">全部企业</button>
+      </div>
+    </header>
+    <section class="numbers" id="metrics" aria-label="榜单统计"></section>
+    <section class="browser" aria-label="企业概况">
+      <div class="controls">
+        <label class="lookup"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" id="search" placeholder="搜索企业名称、简称或排名" aria-label="搜索企业"></label>
+        <select id="status" aria-label="核实状态"></select>
+        <select id="sort" aria-label="排序"><option value="rank">按榜单排名</option><option value="jobs" selected>在招岗位最多</option><option value="city">覆盖城市最多</option><option value="new">本次新增最多</option></select>
+      </div>
+      <div class="info"><span id="summary" role="status">正在读取企业库…</span><span id="source"></span></div>
+      <div class="gridline column-head"><span>排名</span><span>企业名称</span><span>在招岗位</span><span>主要工作地点</span><span>采集状态</span><span></span></div>
+      <div id="records"></div>
+      <div id="pages" class="pagination"></div>
+    </section>
+    <p class="foot">岗位数按最近一次可用的官网结果去重统计。部分采集仅涵盖已核实的入口或页面。一个岗位可能开放多个工作地点。</p>
+  </main>
+</div>
+<script src="directory-ui.js?v=2.0"></script>
+<script src="companies.js?v=2.0.1"></script>
+</body>
+</html>

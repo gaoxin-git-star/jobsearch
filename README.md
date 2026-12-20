@@ -1,60 +1,51 @@
-# 职位雷达 MVP
+# 职位雷达 2.0
 
-这是一个可直接打开的前端 MVP，聚合字节跳动、腾讯、阿里巴巴和美团的中文招聘岗位展示。页面默认带演示数据，启动后端时会优先读取 `/api/jobs`，接口不可用则自动降级。
+按企业、城市、岗位、经验和关键词查找公开招聘职位。企业库列出两期榜单中的全部企业，含尚未取得岗位的企业。网页与 API 由同一个 FastAPI 服务提供。
 
-## 运行
+## 技术架构
 
-直接双击 `index.html`，或在本目录启动任意静态服务器，例如：
+[![职位雷达 2.0 技术架构，绿色表示查询与读取，橙色表示同步与写入](docs/architecture.png)](docs/architecture.svg)
 
-```bash
-python -m http.server 8080
-```
+浏览职位和企业概况时，服务直接读取本地数据。网页和命令行共用同一套采集逻辑，按企业写入职位、核实状态和日志。
 
-然后访问 `http://localhost:8080`。
+[架构说明与同步时序](docs/architecture.md) · [高清 PNG](docs/architecture.png) · [可编辑 SVG](docs/architecture.svg)
 
-## 已实现
+## 启动
 
-- 四家公司职位卡片和官方招聘入口
-- 关键词搜索
-- 公司、城市、职能、经验筛选
-- 最新、公司、职位名称排序
-- 收藏职位，保存在浏览器本地
-- 移动端响应式布局
-- 加载更多和空结果状态
-
-## 真实采集与 API 接入
-
-已加入四家公司独立采集器，位置在 `backend/collectors.py`。采集器访问官方招聘页，尝试从页面链接和文本中提取职位，并统一为 `company/title/city/category/experience/tags/date/source`。
-
-启动后端后，前端会请求 `/api/jobs`。同步任务可调用 `POST /api/sync`，也可以传递公司列表，例如 `{"companies":["腾讯","美团"]}`。
-
-采集器受招聘站点页面结构、地区、登录状态和反爬策略影响，页面结构变化时需要更新对应适配器。当前实现没有绕过登录或反爬，也没有声称已经覆盖所有职位。申请动作始终回到公司官网。
-
-
-
-## 当前完善
-
-- 前端通过 `http://127.0.0.1:8000/api/jobs` 读取后端数据
-- 新增“同步职位”按钮，可调用 `POST /api/sync`
-- 后端不可用时仍保留本地演示数据
-## 启动方式
-
-现在使用单服务模式，FastAPI 同时提供网页和 API：
+在项目根目录运行以下命令。首次运行安装依赖，SQLite 数据库在启动时自动创建。新数据库不写入模拟职位。
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\start-dev.ps1
+Set-Location backend
+python -m pip install -r requirements.txt
+python -m uvicorn main:app --host 127.0.0.1 --port 8080
 ```
 
-访问 `http://localhost:8080`。健康检查地址是 `http://localhost:8080/api/health`。
+- [发现职位](http://localhost:8080/) 可手动同步整个企业库。查询结果按需加载。
+- [企业库](http://localhost:8080/companies.html) 支持切换榜单、搜索、排序和筛选。展开企业后可以按地点、岗位类别进入职位列表。
+- [同步日志](http://localhost:8080/sync-logs.html) 中可选择历史批次，展开查看各入口、耗时、分页、采集数与失败原因。
 
-## 企业来源扩展
+## 榜单与统计
 
-`backend/company_sources.json` 建立了中国企业500强来源登记格式，已录入当前榜单前25家企业的公司入口和招聘入口状态。`enabled` 仅对已核实有公开招聘入口的企业开启，避免把公司官网误当成招聘接口。后续企业可以按同一格式扩展，采集器会记录未配置入口的状态。
+企业名录存储在 backend/company_sources.json。使用[《财富》2026 年中国500强](https://www.fortunechina.com/fortune500/c/2026-07/21/content_475181.htm)作为默认榜单，同时保留[2025 年榜单](https://www.fortunechina.com/fortune500/c/2025-07/22/content_467056.htm)。两期按企业合并共 544 家，另保留字节跳动、滴滴两家原有企业。排名字段分别为 rank 和 rank_2025。
 
-当前已接入并经过官方接口验证的来源包括字节跳动、腾讯、阿里巴巴、美团、滴滴、比亚迪、网易和携程。可使用 `python backend/run_full_sync.py` 执行全量同步，使用 `python backend/verify_companies.py` 对500强来源逐家核实。两项任务都会把结果写入 `backend/logs/`，网页的“同步日志”页面会读取这些历史记录。
+| 状态 | 含义 |
+| --- | --- |
+| 已采集 | 本次入口取得有效岗位 |
+| 部分采集 | 已采到岗位，有入口或分页失败，或存在统计范围限制 |
+| 接口返回零条 | 查询的公开接口明确返回零条，其他渠道可能仍有岗位 |
+| 核实失败 | 访问失败或无法核实有效职位，不能据此判断企业停招 |
+| 待核实 | 本地尚未执行核实 |
 
-企业500强名单来源于商务部开放数据平台，平台提供 2025 年中国500强企业 CSV/XLSX 数据下载。[商务部中国500强企业数据](https://opendata.mofcom.gov.cn/front/data/detail?id=NM014)
+同一职位在多个城市招聘只计一次。岗位范围以公开入口为限，集团子公司、共享招聘站以及未标注截止时间的页面可能存在覆盖偏差。公开接口或网页格式变化会影响采集。投递前请核对页面所列官方来源。
 
-## 企业核实日志
+## 运行与维护
 
-企业核实记录可在网页日志页查看，也可直接访问 `GET /api/verification/logs`。日志文件保存在 `backend/logs/verification_*.json`，记录每家企业的入口、HTTP 状态、职位数量和失败原因。
+在 backend 目录执行下列命令可单独核实企业、运行完整同步或执行离线测试。定时任务也可调用同一脚本。请避免 CLI 与网页并行启动同步。
+
+```powershell
+python verify_companies.py 华为 腾讯
+python verify_companies.py
+python -m unittest discover -v
+```
+
+本地库和同步日志不随源代码提交。详见[接口与日志说明](backend/README.md)。

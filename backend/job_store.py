@@ -20,10 +20,11 @@ def _ad_id(url):
     return (query.get("advertisementId") or query.get("jobId") or [None])[0]
 
 
-def write_jobs(conn, jobs, now):
+def write_jobs(conn, jobs, now, *, existing=None):
     """Return persisted IDs and new row counts, preserving bookmarks on upgrade."""
     ensure_job_columns(conn)
-    existing = {r[0] for r in conn.execute("SELECT id FROM jobs")}
+    if existing is None:
+        existing = {r[0] for r in conn.execute("SELECT id FROM jobs")}
     requirements, legacy_ads = {}, {}
     if any(j.company == "华为" for j in jobs):
         for pk, external_id, url in conn.execute("SELECT id, external_id, source FROM jobs WHERE company='华为'"):

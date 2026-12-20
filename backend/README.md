@@ -1,43 +1,26 @@
-# 后端 API
+# 职位雷达 API
 
-## 启动
+按[项目说明](../README.md)启动单服务。打开 [API 文档](http://localhost:8080/docs)可以查看请求参数。
 
-```bash
-cd backend
-python -m venv .venv
-# Windows
-.venv\Scripts\activate
-pip install -r requirements.txt
-python -m uvicorn main:app --host 127.0.0.1 --port 8080
-```
+| 请求 | 用途 |
+| --- | --- |
+| GET /api/companies | 每家企业的最新核实状态、排名、在招数、主要城市、岗位类别和岗位示例 |
+| GET /api/job-filters | 在招企业、岗位类别与工作地点的数量 |
+| GET /api/jobs | 组合检索并按 limit 和 offset 分页。可选排序 newest、oldest、company、title |
+| GET /api/health | 活跃岗位数和同步时间 |
+| POST /api/sync | 空对象同步全部，传入 {"companies":["腾讯","美团"]} 可以定向同步 |
+| GET /api/sync/status | 进度、已核实家数、采集数和异常信息 |
+| GET /api/verification/logs | 各企业核实明细。summary=true 省略职位 ID，limit 控制批次数量 |
+| GET /api/sync/logs | 历史同步摘要，含旧版记录 |
 
-接口地址：
+## 存储和日志
 
-- `GET /api/health`
-- `GET /api/jobs?q=算法&city=深圳`
-- `POST /api/sync`
-
-首次启动会创建 `jobs.db`，并写入少量种子职位。网页和 API 共用 http://localhost:8080/ 。
-
-`POST /api/sync` 接收 JSON 请求体，例如：
-
-```json
-{"companies":["腾讯","美团"]}
-```
-
-不传公司列表时会同步全部已接入的官方采集器。
-
-## 同步历史日志
-
-每次同步都会在 `backend/logs/` 生成一个独立 JSON 文件，包含：
-
-- `started_at`、`finished_at`、`duration_ms`
-- 总成功数量和失败数量
-- 每家公司成功数量
-- 每家公司失败原因
-- 本次采集到的职位及官方链接
-
-也可以通过 `GET /api/sync/logs` 查看最近的同步记录。
+- jobs.db 中的 jobs 保存历史快照里的岗位，is_active=1 表示当前展示。一次成功或部分成功的采集仅展示该次核实的职位。明确返回零条会归档旧岗位。请求失败时保留上一次快照，企业库标记为历史。
+- source_status 为每家企业保存最近的状态。升级时只归档演示数据、误抓和不再出现的旧记录，保留历史。
+- logs/verification_*.json 记录查询时间、入口、可用的 HTTP 状态、各页统计、去重后 ID 与原因。运行中逐家追加到同名 .jsonl，结束后原子写入 JSON。
+- logs/sync_*.json 记录同一批次的兼容摘要。核实日志 success_count 以企业计，jobs_written 以职位计。同步摘要 success_count 以职位计。
+- kind 为 reconciliation 的记录是多个批次合并的复核快照。可按企业的 run 字段回查原批次。该记录的新增数对比升级前的库，其他批次的新增数按本次新插入的岗位 ID 统计。
+- 定制入口在 recruitment.py、extra_sources.py、collectors.py 和 huawei.py 中。没有可用专用入口时，检查公开招聘页或官网的结构化职位和详情链接。公告、测试岗位、不可核实的分类页不作职位入库。
 
 ## 华为定向同步
 
@@ -48,18 +31,3 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8080
 - 仅提供最后更新时间的职位带有 `date_kind=更新`。请求某个入口或详情失败时会记录原因并保留已成功读取的职位。
 - `GET /api/jobs?company=华为&q=校招&city=深圳&limit=100&offset=0` 可组合检索。根据返回的 `total` 分页读取。
 - 在 backend 目录运行 `python -m unittest -v test_huawei` 可离线测试。
-
-## 当前官方采集器
-
-- 华为：[社会招聘](https://career.huawei.com/cn/social-recruitment-job-list)、[校园招聘](https://career.huawei.com/cn/campus-recruitment-job-list)
-
-- 字节跳动、腾讯、阿里巴巴、美团
-- 滴滴：`talent.didiglobal.com/recruit-portal-service/api/job/front/list`
-- 比亚迪：`job.byd.com/portal/api/portal-api/position/queryList`
-- 网易：`hr.163.com/api/hr163/position/queryPage`
-- 携程：`job.ctrip.com/api/hrrecruit/getJobAd`
-- 联想：`jobs.lenovo.com` 公开分页招聘页
-
-动态接口使用独立连接超时、HTTPS/HTTP 回退和有限重试，日志会记录 SSL、超时、WAF、502 等失败类型。
-
-本轮新增职位及失败原因会写入 `backend/logs/sync_*.json` 和 `backend/logs/verification_*.json`。
