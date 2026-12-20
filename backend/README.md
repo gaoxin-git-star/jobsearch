@@ -8,7 +8,7 @@ python -m venv .venv
 # Windows
 .venv\Scripts\activate
 pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+python -m uvicorn main:app --host 127.0.0.1 --port 8080
 ```
 
 接口地址：
@@ -17,7 +17,7 @@ uvicorn main:app --reload --port 8000
 - `GET /api/jobs?q=算法&city=深圳`
 - `POST /api/sync`
 
-首次启动会创建 `jobs.db`，并写入少量种子职位。`/api/sync` 是后续接入四家公司公开招聘接口或合规页面采集器的入口。
+首次启动会创建 `jobs.db`，并写入少量种子职位。网页和 API 共用 http://localhost:8080/ 。
 
 `POST /api/sync` 接收 JSON 请求体，例如：
 
@@ -39,7 +39,19 @@ uvicorn main:app --reload --port 8000
 
 也可以通过 `GET /api/sync/logs` 查看最近的同步记录。
 
+## 华为定向同步
+
+向 `POST /api/sync` 提交 `{"companies":["华为"]}`，通过 `GET /api/sync/status` 查看进度。打开 [同步日志](http://localhost:8080/sync-logs.html) 查看每个入口的分页、去重和入库数。日志接口 `GET /api/sync/logs?summary=true` 可省略逐条职位明细。
+
+- 新版官网通过 `getJobPage` 遍历中英文社招（SR）和校招（CR，场景 CAMPUS），并补查旧版中英文列表。
+- 按招聘需求编号去重，优先保留中文。校招意向归入职位详情，冬夏令营和已过期广告不计入职位。多地点可分别筛选，职位仅计一次。
+- 仅提供最后更新时间的职位带有 `date_kind=更新`。请求某个入口或详情失败时会记录原因并保留已成功读取的职位。
+- `GET /api/jobs?company=华为&q=校招&city=深圳&limit=100&offset=0` 可组合检索。根据返回的 `total` 分页读取。
+- 在 backend 目录运行 `python -m unittest -v test_huawei` 可离线测试。
+
 ## 当前官方采集器
+
+- 华为：[社会招聘](https://career.huawei.com/cn/social-recruitment-job-list)、[校园招聘](https://career.huawei.com/cn/campus-recruitment-job-list)
 
 - 字节跳动、腾讯、阿里巴巴、美团
 - 滴滴：`talent.didiglobal.com/recruit-portal-service/api/job/front/list`

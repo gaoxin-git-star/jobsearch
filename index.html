@@ -21,7 +21,7 @@
         <a class="nav-item" href="#saved"><span>♡</span>我的收藏 <b id="savedCount">0</b></a>
       </nav>
       <div class="sidebar-bottom">
-        <div class="sync-card"><span class="sync-dot"></span><div><strong>数据每日更新</strong><small>上次同步：今天 06:00</small></div></div>
+        <div class="sync-card"><span class="sync-dot"></span><div><strong>官网职位同步</strong><small id="lastSync">读取中…</small></div></div>
         <div class="version">MVP · v0.1</div>
       </div>
     </aside>
@@ -36,23 +36,23 @@
         <div>
           <p class="eyebrow">TODAY'S OPPORTUNITIES</p>
           <h1>找到下一份<br><em>值得投入的工作。</em></h1>
-          <p class="hero-copy">每天从 4 家头部科技公司官方招聘站，更新真实在招岗位。</p>
+          <p class="hero-copy">汇总各公司官网的社招、校招和实习岗位。</p>
         </div>
         <div class="hero-orbit" aria-hidden="true"><div class="orbit-ring ring-one"></div><div class="orbit-ring ring-two"></div><div class="orbit-core">◎</div><span class="orbit-dot dot-a"></span><span class="orbit-dot dot-b"></span><span class="orbit-dot dot-c"></span></div>
       </section>
 
       <section class="stats-grid">
-        <div class="stat-card"><span class="stat-label">当前在招</span><strong id="totalJobs">0</strong><span class="stat-trend">官方实时数据</span></div>
-        <div class="stat-card"><span class="stat-label">今日新增</span><strong>24</strong><span class="stat-trend">↗ 8% <small>较昨日</small></span></div>
-        <div class="stat-card"><span class="stat-label">覆盖公司</span><strong id="companyCount">0</strong><span class="stat-sub">按公司筛选</span></div>
-        <div class="stat-card freshness"><span class="stat-label">数据新鲜度</span><strong>98<span>%</span></strong><div class="freshness-bar"><i></i></div><span class="stat-sub">过去 24 小时同步</span></div>
+        <div class="stat-card"><span class="stat-label">当前在招</span><strong id="totalJobs">0</strong><span class="stat-trend">符合当前筛选</span></div>
+        <div class="stat-card"><span class="stat-label">今日新增</span><strong id="todayCount">—</strong><span class="stat-trend">全站新入库</span></div>
+        <div class="stat-card"><span class="stat-label">覆盖公司</span><strong id="companyCount">0</strong><span class="stat-sub">全站有在招岗位</span></div>
+        <div class="stat-card freshness"><span class="stat-label">数据新鲜度</span><strong id="freshness">—</strong><div class="freshness-bar"><i></i></div><span class="stat-sub">过去 24 小时同步</span></div>
       </section>
 
       <section class="toolbar">
         <div class="search-wrap"><span>⌕</span><input id="searchInput" type="search" placeholder="搜索职位、技能或关键词" /></div>
         <button class="filter-toggle" id="filterToggle">筛选 <span>☷</span></button>
         <button class="sync-btn" id="syncButton">↻ 同步职位</button>
-        <select id="sortSelect" aria-label="排序"><option value="newest">最新发布</option><option value="oldest">最早发布</option><option value="company">按公司</option><option value="title">按职位名称</option></select>
+        <select id="sortSelect" aria-label="排序"><option value="newest">最新发布或更新</option><option value="oldest">最早发布或更新</option><option value="company">按公司</option><option value="title">按职位名称</option></select>
       </section>
 
       <section class="filter-bar" aria-label="职位筛选">
@@ -69,7 +69,7 @@
   </div>
   <div id="jobDetailModal" class="job-detail-modal" aria-hidden="true"><div id="jobDetailBackdrop" class="job-detail-backdrop"></div><section class="job-detail-panel" role="dialog" aria-modal="true" aria-labelledby="detailTitle"><button id="detailClose" class="detail-close" type="button" aria-label="关闭职位详情">×</button><div class="detail-kicker" id="detailCompany"></div><h2 id="detailTitle"></h2><div id="detailMeta" class="detail-meta"></div><div id="detailTags" class="job-tags"></div><div class="detail-divider"></div><h3 class="detail-section-title">岗位职责</h3><p id="detailResponsibilities" class="detail-description"></p><h3 class="detail-section-title">任职要求</h3><p id="detailRequirements" class="detail-description"></p><h3 class="detail-section-title">福利信息</h3><p id="detailBenefits" class="detail-description"></p><p class="detail-note">以上内容来自官方招聘接口，完整职位页面和投递入口以官方招聘网站为准。</p><a id="detailSource" class="detail-source" href="#" target="_blank" rel="noopener">打开官网职位页面 ↗</a><span id="detailEmptySource" class="detail-empty-source">暂无官方链接</span></section></div>
   <div id="toast" class="toast" role="status"></div>
-  <script src="app.js?v=20261219-search-sort-v1"></script>
+  <script src="app.js?v=20261220-huawei"></script>
 </body>
 </html>
 

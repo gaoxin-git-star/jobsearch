@@ -11,10 +11,9 @@ import json
 import re
 import time
 import uuid
-from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
-from datetime import datetime, timezone
+from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Iterable
 
 import httpx
@@ -37,6 +36,9 @@ class CollectedJob:
     responsibilities: str = ""
     requirements: str = ""
     benefits: str = ""
+    external_id: str = ""
+    cities: list[str] = field(default_factory=list)
+    date_kind: str = ""
 
     def __post_init__(self):
         self.city = normalize_city(self.city)
@@ -44,8 +46,18 @@ class CollectedJob:
 
     @property
     def stable_id(self) -> int:
-        key = f"{self.company}|{self.title}|{self.city}|{self.source}"
+        key = (f"{self.company}|{self.external_id}" if self.external_id
+               else f"{self.company}|{self.title}|{self.city}|{self.source}")
         return int(hashlib.sha1(key.encode()).hexdigest()[:12], 16)
+
+
+class JobBatch(list[CollectedJob]):
+    """Preserve successful jobs when an independent source or detail request fails."""
+
+    def __init__(self):
+        super().__init__()
+        self.report = {}
+        self.errors = []
 
 
 def get_html(url: str) -> str:
@@ -185,9 +197,9 @@ CITY_ALIASES = {
     "Xishuangbanna": "西双版纳", "Nanning": "南宁", "Ningbo": "宁波",
     "Taiyuan": "太原", "Xian": "西安", "Xi'an": "西安", "Wuxi": "无锡",
     "Fuzhou": "福州", "Wenzhou": "温州", "Lanzhou": "兰州", "Xuzhou": "徐州",
-    "Jinan": "济南", "Shijiazhuang": "石家庄", "Harbin": "哈尔滨", "Dalian": "大连",
+    "Jinan": "济南", "Harbin": "哈尔滨", "Dalian": "大连",
     "Changchun": "长春", "Kunshan": "昆山", "Dongguan": "东莞", "Foshan": "佛山",
-    "Zhongshan": "中山", "Zhuhai": "珠海", "Nanchang": "南昌", "Changzhou": "常州",
+    "Zhongshan": "中山", "Changzhou": "常州",
     "Guangdong": "广东", "Fujian": "福建", "Qinghai": "青海", "Sichuan": "四川",
     "Xinjiang": "新疆", "China": "中国",
     # Values already written by the previous suffix-stripping migration.
@@ -586,128 +598,11 @@ def collect_byd() -> list[CollectedJob]:
     return result
 
 
-def _huawei_city(value: str | None) -> str:
-    """Normalize Huawei's ``China\\Province-City`` location format."""
-    text = clean(value).replace("\\\\", "\\")
-    if not text:
-        return "待确认"
-    # The API may return multiple locations separated by semicolons. Keep one
-    # canonical city per record, matching the rest of the application.
-    parts = [clean(part) for part in re.split(r"[;,；]+", text) if clean(part)]
-    for part in reversed(parts):
-        part = re.sub(r"^(?:China|中国)[\\/\\s]*", "", part, flags=re.I)
-        token = part.rsplit("\\", 1)[-1]
-        token = token.rsplit("/", 1)[-1]
-        token = token.rsplit("-", 1)[-1].strip()
-        city = normalize_city(token)
-        if city != "待确认":
-            return city
-    return "待确认"
+def collect_huawei() -> JobBatch:
+    from huawei import collect
 
+    return collect()
 
-def _huawei_date(value) -> str:
-    text = clean(str(value or ""))
-    if not text:
-        return "今天"
-    for fmt in ("%Y-%m-%dT%H:%M:%S.%f%z", "%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%d"):
-        try:
-            return datetime.strptime(text, fmt).strftime("%Y-%m-%d")
-        except ValueError:
-            continue
-    return text[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", text) else "今天"
-
-
-def _huawei_experience(post: dict) -> str:
-    raw = post.get("workYear")
-    if raw not in (None, ""):
-        value = clean(str(raw))
-        if value.isdigit():
-            years = int(value)
-            if years >= 10:
-                return "10年以上"
-            if years >= 5:
-                return "5-10年"
-            if years >= 3:
-                return "3-5年"
-            if years >= 1:
-                return "1-3年"
-    return infer_experience(detail_text(post.get("jobRequire", "")))
-
-
-def collect_huawei() -> list[CollectedJob]:
-    """Collect current Chinese positions from Huawei's official career API."""
-    endpoint = "https://career.huawei.com/reccampportal/services/portal/portalpub/getJob/newHr/page/{page_size}/{page}"
-    headers = {
-        **HEADERS,
-        "Accept": "application/json",
-        "Referer": "https://career.huawei.com/reccampportal/portal5/social-recruitment.html",
-        "Connection": "close",
-    }
-    result: list[CollectedJob] = []
-    seen: set[str] = set()
-    timeout = httpx.Timeout(30.0, connect=12.0)
-    with httpx.Client(headers=headers, timeout=timeout, follow_redirects=True) as client:
-        first = request_with_retries(
-            client,
-            "GET",
-            endpoint.format(page_size=100, page=1),
-            params={
-                "language": "zh_CN",
-                "orderBy": "ISS_STARTDATE_DESC_AND_IS_HOT_JOB",
-                "jobType": "1",
-                "curPage": 1,
-                "pageSize": 100,
-            },
-        )
-        payload = first.json()
-        page_vo = payload.get("pageVO") or {}
-        total_pages = min(int(page_vo.get("totalPages") or 1), 10)
-        pages = [payload]
-        for page in range(2, total_pages + 1):
-            response = request_with_retries(
-                client,
-                "GET",
-                endpoint.format(page_size=100, page=page),
-                params={
-                    "language": "zh_CN",
-                    "orderBy": "ISS_STARTDATE_DESC_AND_IS_HOT_JOB",
-                    "jobType": "1",
-                    "curPage": page,
-                    "pageSize": 100,
-                },
-            )
-            pages.append(response.json())
-
-    for page_payload in pages:
-        for post in page_payload.get("result") or []:
-            job_id = post.get("jobId") or post.get("jobRequirementId")
-            title = clean(post.get("jobname") or post.get("nameCn"))
-            if not job_id or not title or str(job_id) in seen:
-                continue
-            seen.add(str(job_id))
-            responsibilities = detail_text(post.get("mainBusiness") or post.get("mostlyDuty"))
-            requirements = detail_text(post.get("jobRequire") or post.get("skillRequirements"))
-            description = "\n\n".join(value for value in (responsibilities, requirements) if value)
-            category = clean(post.get("categoryName") or post.get("jobFamilyName")) or infer_category(title)
-            source = (
-                "https://career.huawei.com/reccampportal/portal5/social-recruitment-detail.html"
-                f"?jobId={job_id}&dataSource={post.get('dataSource') or 1}"
-            )
-            result.append(CollectedJob(
-                "华为",
-                title,
-                _huawei_city(post.get("jobAddress") or post.get("jobArea")),
-                category,
-                _huawei_experience(post),
-                [],
-                _huawei_date(post.get("releaseDate") or post.get("issuanceStartDate") or post.get("creationDate")),
-                source,
-                description,
-                responsibilities,
-                requirements,
-                detail_text(post.get("bonus") or post.get("bonusPoints")),
-            ))
-    return result
 
 COLLECTORS = {
     "字节跳动": collect_bytedance,
@@ -723,7 +618,7 @@ COLLECTORS = {
 }
 
 
-def collect_all(companies: Iterable[str] | None = None) -> tuple[list[CollectedJob], list[dict]]:
+def collect_all(companies: Iterable[str] | None = None, *, reports: dict | None = None) -> tuple[list[CollectedJob], list[dict]]:
     names = list(companies or COLLECTORS)
     jobs: list[CollectedJob] = []
     errors: list[dict] = []
@@ -734,7 +629,12 @@ def collect_all(companies: Iterable[str] | None = None) -> tuple[list[CollectedJ
         for future in as_completed(pending):
             name = pending[future]
             try:
-                jobs.extend(future.result())
+                result = future.result()
+                jobs.extend(result)
+                if isinstance(result, JobBatch):
+                    errors.extend(result.errors)
+                    if reports is not None:
+                        reports[name] = result.report
             except Exception as exc:
                 errors.append({"company": name, "failure_type": classify_error(exc), "error": f"{type(exc).__name__}: {exc}"})
     for name in names:

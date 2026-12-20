@@ -9,10 +9,12 @@ from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from collectors import COLLECTORS, collect_all
 from collectors import normalize_city, normalize_experience
+from job_store import ensure_job_columns, write_jobs
 
 ROOT = Path(__file__).parent
 DB_PATH = ROOT / "jobs.db"
@@ -22,6 +24,7 @@ LOG_DIR = ROOT / "logs"
 LOG_DIR.mkdir(exist_ok=True)
 
 app = FastAPI(title="职位雷达 API", version="0.1.0")
+app.add_middleware(GZipMiddleware, minimum_size=2048, compresslevel=3)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 sync_state = {"status": "idle", "collected": 0, "errors": [], "updated_at": None}
 
@@ -54,12 +57,7 @@ def init_db():
                 (j["id"], j["company"], j["title"], j["city"], j["category"], j["experience"],
                  json.dumps(j["tags"], ensure_ascii=False), j["date"], "", "", "", "", j["source"], now, now) for j in seed
             ])
-        columns = {row[1] for row in conn.execute("PRAGMA table_info(jobs)").fetchall()}
-        if "description" not in columns:
-            conn.execute("ALTER TABLE jobs ADD COLUMN description TEXT DEFAULT ''")
-        for column in ("responsibilities", "requirements", "benefits"):
-            if column not in columns:
-                conn.execute(f"ALTER TABLE jobs ADD COLUMN {column} TEXT DEFAULT ''")
+        ensure_job_columns(conn)
         # Normalize rows already present in older databases as well as newly
         # seeded rows.  This keeps city filters aligned with the values exposed
         # by collectors and repairs databases created before the city parser
@@ -83,6 +81,7 @@ def serialize(row):
     item["city"] = normalize_city(item.get("city"))
     item["experience"] = normalize_experience(item.get("experience"))
     item["tags"] = json.loads(item["tags"] or "[]")
+    item["cities"] = json.loads(item.get("cities") or "[]") or [item["city"]]
     item["description"] = item.get("description") or ""
     for field in ("responsibilities", "requirements", "benefits"):
         item[field] = item.get(field) or ""
@@ -95,8 +94,13 @@ def serialize(row):
 @app.get("/api/health")
 def health():
     with closing(connect()) as conn:
-        total = conn.execute("SELECT COUNT(*) FROM jobs WHERE is_active=1").fetchone()[0]
-    return {"status": "ok", "active_jobs": total}
+        stats = conn.execute("""
+            SELECT COUNT(*) AS active_jobs, MAX(last_seen_at) AS last_seen_at,
+                   COUNT(*) FILTER (WHERE date(first_seen_at, 'localtime') = date('now', 'localtime')) AS new_today,
+                   COUNT(*) FILTER (WHERE datetime(last_seen_at) >= datetime('now', '-24 hours')) AS recent
+            FROM jobs WHERE is_active=1
+        """).fetchone()
+    return {"status": "ok", **dict(stats)}
 
 
 @app.get("/api/companies")
@@ -105,7 +109,7 @@ def companies():
 
 
 @app.get("/api/jobs")
-def list_jobs(q: str = Query(""), company: list[str] | None = Query(None), city: list[str] | None = Query(None), category: list[str] | None = Query(None), experience: list[str] | None = Query(None), limit: int = Query(500, ge=1, le=10000)):
+def list_jobs(q: str = Query(""), company: list[str] | None = Query(None), city: list[str] | None = Query(None), category: list[str] | None = Query(None), experience: list[str] | None = Query(None), limit: int = Query(500, ge=1, le=10000), offset: int = Query(0, ge=0)):
     clauses = ["is_active=1"]
     params: list[str | int] = []
     if q:
@@ -115,13 +119,20 @@ def list_jobs(q: str = Query(""), company: list[str] | None = Query(None), city:
         if values:
             if field == "experience":
                 values = ["不限制" if value == "不限" else value for value in values]
-            clauses.append(f"{field} IN ({','.join('?' for _ in values)})")
+            placeholders = ",".join("?" for _ in values)
+            if field == "city":
+                clauses.append(f"""(city IN ({placeholders}) OR EXISTS (
+                    SELECT 1 FROM json_each(jobs.cities) WHERE value IN ({placeholders})
+                ))""")
+                params.extend(values)
+            else:
+                clauses.append(f"{field} IN ({placeholders})")
             params.extend(values)
     where = ' AND '.join(clauses)
     count_sql = f"SELECT COUNT(*) FROM jobs WHERE {where}"
     params_for_rows = list(params)
-    params_for_rows.append(limit)
-    sql = f"SELECT * FROM jobs WHERE {where} ORDER BY id DESC LIMIT ?"
+    params_for_rows.extend([limit, offset])
+    sql = f"SELECT * FROM jobs WHERE {where} ORDER BY id DESC LIMIT ? OFFSET ?"
     with closing(connect()) as conn:
         total = conn.execute(count_sql, params).fetchone()[0]
         rows = conn.execute(sql, params_for_rows).fetchall()
@@ -144,9 +155,15 @@ def sync_status():
 
 
 @app.get("/api/sync/logs")
-def sync_logs(limit: int = Query(20, ge=1, le=100)):
+def sync_logs(limit: int = Query(20, ge=1, le=100), summary: bool = False):
     files = sorted(LOG_DIR.glob("sync_*.json"), reverse=True)[:limit]
-    return {"items": [json.loads(path.read_text(encoding="utf-8")) for path in files]}
+    items = []
+    for path in files:
+        item = json.loads(path.read_text(encoding="utf-8"))
+        if summary:
+            item.pop("jobs", None)
+        items.append(item)
+    return {"items": items}
 
 
 @app.get("/api/verification/logs")
@@ -158,31 +175,23 @@ def verification_logs(limit: int = Query(20, ge=1, le=100)):
 def run_sync(companies: list[str] | None = None):
     started = datetime.now(timezone.utc)
     started_perf = time.perf_counter()
-    requested = list(companies or COLLECTORS.keys())
-    jobs, errors = collect_all(companies)
+    requested = list(dict.fromkeys(companies or COLLECTORS.keys()))
+    reports = {}
+    jobs, errors = collect_all(requested, reports=reports)
     now = datetime.now(timezone.utc).isoformat()
-    inserted = 0
-    with closing(connect()) as conn:
-        for job in jobs:
-            conn.execute("""INSERT INTO jobs
-              (id, company, title, city, category, experience, tags, date, description, responsibilities, requirements, benefits, source, first_seen_at, last_seen_at, is_active)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-              ON CONFLICT(id) DO UPDATE SET city=excluded.city, category=excluded.category,
-              experience=excluded.experience, tags=excluded.tags, date=excluded.date,
-              description=excluded.description, responsibilities=excluded.responsibilities,
-              requirements=excluded.requirements, benefits=excluded.benefits,
-              source=excluded.source, last_seen_at=excluded.last_seen_at, is_active=1""",
-              (job.stable_id, job.company, job.title, job.city, job.category, job.experience,
-               json.dumps(job.tags, ensure_ascii=False), job.date, job.description,
-               job.responsibilities, job.requirements, job.benefits, job.source, now, now))
-            inserted += 1
-        conn.commit()
+    with closing(connect()) as conn, conn:
+        ids, added = write_jobs(conn, jobs, now)
+    inserted = len(ids)
     finished = datetime.now(timezone.utc)
     summary = []
     for company in requested:
         company_jobs = [job for job in jobs if job.company == company]
         company_errors = [item["error"] for item in errors if item["company"] == company]
-        summary.append({"company": company, "success_count": len(company_jobs), "failure_reasons": company_errors})
+        item = {"company": company, "success_count": len(company_jobs), "failure_reasons": company_errors,
+                "new_count": added[company], "updated_count": len(company_jobs) - added[company]}
+        if company in reports:
+            item["report"] = reports[company]
+        summary.append(item)
     log_record = {
         "sync_id": started.strftime("%Y%m%dT%H%M%SZ"),
         "started_at": started.isoformat(),
@@ -190,13 +199,20 @@ def run_sync(companies: list[str] | None = None):
         "duration_ms": round((time.perf_counter() - started_perf) * 1000),
         "requested_companies": requested,
         "success_count": inserted,
+        "new_count": sum(added.values()),
+        "updated_count": inserted - sum(added.values()),
         "failure_count": len(errors),
         "company_summary": summary,
         "errors": errors,
-        "jobs": [{"id": job.stable_id, "company": job.company, "title": job.title, "city": job.city, "source": job.source} for job in jobs],
+        "jobs": [{"id": pk, "company": job.company, "title": job.title, "city": job.city,
+                  "source": job.source, **({"external_id": job.external_id, "tags": job.tags,
+                                            "cities": job.cities} if job.external_id else {})}
+                 for pk, job in zip(ids, jobs)],
     }
     log_path = LOG_DIR / f"sync_{log_record['sync_id']}.json"
-    log_path.write_text(json.dumps(log_record, ensure_ascii=False, indent=2), encoding="utf-8")
+    pending = log_path.with_suffix(".tmp")
+    pending.write_text(json.dumps(log_record, ensure_ascii=False, indent=2), encoding="utf-8")
+    pending.replace(log_path)
     sync_state.update({"status": "completed", "collected": inserted, "errors": errors,
                        "updated_at": finished.isoformat(), "log_file": str(log_path.name)})
 

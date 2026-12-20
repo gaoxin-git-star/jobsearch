@@ -7,7 +7,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from collectors import COLLECTORS, CollectedJob, clean, get_html, links_from_html, normalize_city, normalize_experience
+from collectors import COLLECTORS, CollectedJob, JobBatch, get_html, links_from_html
+from job_store import write_jobs
 
 ROOT = Path(__file__).parent
 LOG_DIR = ROOT / "logs"
@@ -34,23 +35,7 @@ def classify_failure(exc: Exception) -> str:
 def upsert(jobs: list[CollectedJob]) -> None:
     now = datetime.now(timezone.utc).isoformat()
     with sqlite3.connect(DB_PATH) as conn:
-        for job in jobs:
-            job.city = normalize_city(job.city)
-            job.experience = normalize_experience(job.experience)
-            conn.execute(
-                """INSERT INTO jobs
-                (id, company, title, city, category, experience, tags, date, description, responsibilities, requirements, benefits, source, first_seen_at, last_seen_at, is_active)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
-                ON CONFLICT(id) DO UPDATE SET city=excluded.city, category=excluded.category,
-                experience=excluded.experience, tags=excluded.tags, date=excluded.date,
-                description=excluded.description, responsibilities=excluded.responsibilities,
-                requirements=excluded.requirements, benefits=excluded.benefits,
-                source=excluded.source, last_seen_at=excluded.last_seen_at, is_active=1""",
-                (job.stable_id, job.company, job.title, job.city, job.category, job.experience,
-                 json.dumps(job.tags, ensure_ascii=False), job.date, job.description,
-                 job.responsibilities, job.requirements, job.benefits, job.source, now, now),
-            )
-        conn.commit()
+        write_jobs(conn, jobs, now)
 
 
 def main() -> None:
@@ -77,6 +62,11 @@ def main() -> None:
                 upsert(jobs)
                 jobs_written += len(jobs)
                 item.update({"status": "success" if jobs else "empty", "job_count": len(jobs), "reason": "官方结构化接口返回" if jobs else "官方接口返回空列表"})
+                if isinstance(jobs, JobBatch):
+                    item["report"] = jobs.report
+                    if jobs.errors:
+                        item.update(status="partial" if jobs else "failed",
+                                    reason=" / ".join(err["error"] for err in jobs.errors))
             elif source.get("careers_url"):
                 response_html = get_html(source["careers_url"])
                 jobs = links_from_html(response_html, company, source["careers_url"])
@@ -99,7 +89,7 @@ def main() -> None:
         "checked_count": len(records),
         "success_count": sum(item["status"] == "success" for item in records),
         "empty_count": sum(item["status"] == "empty" for item in records),
-        "failure_count": sum(item["status"] == "failed" for item in records),
+        "failure_count": sum(item["status"] in ("failed", "partial") for item in records),
         "skipped_count": sum(item["status"] == "skipped" for item in records),
         "jobs_written": jobs_written,
         "items": records,
